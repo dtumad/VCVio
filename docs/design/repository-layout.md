@@ -92,6 +92,13 @@ Import `VCVio.Algorithms.Sha2` or `VCVio.Algorithms.Keccak` for the shared imple
 implementation exposes its round state, schedule expansion and feed-forward operations for
 functional-correctness proofs. These modules have no oracle, scheme or interop imports.
 
+`VCVio.Algorithms.MerkleDamgard` states block iteration for any block size and block-local
+compression function, and `VCVio.Algorithms.Hmac` states HMAC for any hash function and block
+size. `VCVio.Algorithms.Sha2.Padding`, `Sha2.Iteration` and `Sha2.Hmac` restate the imperative
+SHA-2 padding, block loop and HMAC key handling as an append, a fold of the compression function
+over the padded blocks, and instances of the generic HMAC. `Sha2.Padding` also states the padding
+at bit level, in the form of FIPS 180-4 and Foundation's Cryptol `pad`.
+
 The former SLH-DSA hash namespaces move to `VCVio.Algorithms.Sha2` and
 `VCVio.Algorithms.Keccak`. Names carry no underscores (the lint baseline accepts no new
 `defsWithUnderscore` entries): `sha512Trunc224`, `sha512Trunc256` and their initial values

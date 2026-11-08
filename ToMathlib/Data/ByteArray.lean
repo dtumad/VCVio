@@ -7,11 +7,14 @@ Authors: Quang Dao, Alexander Hicks
 module
 
 /-!
-# The byte list of a `ByteArray`
+# Lemmas about `ByteArray`
 
 `ByteArray.toList` builds its list by an accumulator loop over the indices. This file identifies
 that list with the list of the underlying `Array UInt8`, so facts about `ByteArray.data` transfer
 to `ByteArray.toList`.
+
+It also evaluates defaulting reads `a[i]!` of appends and `extract` windows, and turns a loop of
+repeated pushes into a single append.
 -/
 
 public section
@@ -41,5 +44,44 @@ theorem toList_loop_eq (bs : ByteArray) (i : Nat) (acc : List UInt8) :
 /-- `ByteArray.toList` lists the bytes of the underlying array. -/
 theorem toList_eq_toList_data (bs : ByteArray) : bs.toList = bs.data.toList := by
   rw [toList, toList_loop_eq]; simp
+
+/-! ## Defaulting reads of appends and windows -/
+
+/-- A defaulting read below the size of the left operand reads the left operand. -/
+theorem getElem!_append_left {a b : ByteArray} {i : Nat} (h : i < a.size) :
+    (a ++ b)[i]! = a[i]! := by
+  rw [getElem!_pos (a ++ b) i (by simp only [size_append]; omega), getElem!_pos a i h,
+    getElem_append_left h]
+
+/-- A defaulting read past the left operand reads the right operand, including reads past the
+end of both. -/
+theorem getElem!_append_right (a b : ByteArray) (i : Nat) : (a ++ b)[a.size + i]! = b[i]! := by
+  by_cases h : i < b.size
+  · rw [getElem!_pos (a ++ b) _ (by simp only [size_append]; omega), getElem!_pos b i h,
+      getElem_append_right (by omega)]
+    simp
+  · rw [getElem!_neg (a ++ b) _ (by simp only [size_append]; omega), getElem!_neg b i h]
+
+/-- A defaulting read inside the requested window of `extract` reads the original array, whether
+or not the window fits inside it. -/
+theorem getElem!_extract (a : ByteArray) {start stop i : Nat} (h : start + i < stop) :
+    (a.extract start stop)[i]! = a[start + i]! := by
+  by_cases hi : start + i < a.size
+  · rw [getElem!_pos (a.extract start stop) i (by simp only [size_extract]; omega),
+      getElem!_pos a _ hi, getElem_extract]
+  · rw [getElem!_neg (a.extract start stop) i (by simp only [size_extract]; omega),
+      getElem!_neg a _ hi]
+
+/-! ## Repeated pushes -/
+
+/-- Pushing the same byte once per list element appends that many copies of it. -/
+theorem foldl_push_eq_append {α : Type _} (l : List α) (b : ByteArray) (x : UInt8) :
+    l.foldl (fun out _ => out.push x) b = b ++ ⟨Array.replicate l.length x⟩ := by
+  induction l generalizing b with
+  | nil => ext1; simp
+  | cons a l ih =>
+    rw [List.foldl_cons, ih]
+    ext1
+    simp [Array.replicate_succ']
 
 end ByteArray
