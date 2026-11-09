@@ -94,6 +94,9 @@ def equivVector : Bytes k ≃ Vector UInt8 k where
 
 @[simp] lemma length_toList (x : Bytes k) : x.toList.length = k := by simp [toList]
 
+lemma size_toByteArray (x : Bytes k) : x.toByteArray.size = k := by
+  simp [toByteArray, ByteArray.size]
+
 lemma getElem_toList (x : Bytes k) (i : ℕ) (hi : i < x.toList.length) :
     x.toList[i] = x.toVector[i]'(by simpa using hi) := by
   simp [toList]
