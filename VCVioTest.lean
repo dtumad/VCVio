@@ -144,6 +144,7 @@ public import VCVioTest.PRFNetworkKernel
 public import VCVioTest.PRFNetworkUnlinkability
 public import VCVioTest.PRFReductionBudgets
 public import VCVioTest.PerfectMerkleTree
+public import VCVioTest.PointerChainPuzzle.AsymptoticHiding
 public import VCVioTest.PointerChainPuzzle.Bad
 public import VCVioTest.PointerChainPuzzle.Basic
 public import VCVioTest.PointerChainPuzzle.Batch
@@ -249,6 +250,7 @@ public import VCVioTest.Schemes.Schnorr.ChallengeRestriction
 public import VCVioTest.Schemes.Schnorr.Transforms
 public import VCVioTest.Schemes.VectorPedersen
 public import VCVioTest.SeparatedOTP
+public import VCVioTest.SigmaProtocolMonad
 public import VCVioTest.Smoke
 public import VCVioTest.StateSeparating.Measure
 public import VCVioTest.StateTLift
