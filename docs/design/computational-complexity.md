@@ -935,7 +935,7 @@ reply. The other bullets remain acceptance targets.
 ### Repository gates
 
 Run the full root build, the concrete-backend package build when one is present, targeted negative fixtures,
-`scripts/test-axiomsweep.sh`, `lake exe axiomsweep --check`, and the Extern and
+`./scripts/validate.sh --axioms`, and the Extern and
 Interop isolation checks. New files follow VCVio module/attribution policy. No
 new `sorry`, nonstandard axiom, native-trust debt, or dependency from PolyFun or
 core VCVio to a concrete-backend package is accepted.

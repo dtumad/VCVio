@@ -288,8 +288,7 @@ lake env lean VCVioTest/OracleComp/SecurityFamily.lean
 lake exe mk_all --lib VCVio --module --check
 lake exe mk_all --lib Examples --module --check
 lake exe mk_all --lib VCVioTest --module --check
-./scripts/test-axiomsweep.sh
-lake exe axiomsweep --check
+./scripts/validate.sh --axioms
 bash scripts/check-extern-isolation.sh
 bash scripts/check-interop-isolation.sh
 bash scripts/check-complexity-backend-isolation.sh

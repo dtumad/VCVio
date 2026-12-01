@@ -697,7 +697,7 @@ The program-level validation set includes, as applicable:
 - `HashSig` and named `HashSigTest` builds;
 - executable primitive, codec, and ACVP tests;
 - `./scripts/build-project.sh` or the equivalent full project gate;
-- `./scripts/test-axiomsweep.sh` and `lake exe axiomsweep --check`;
+- `./scripts/validate.sh --axioms`;
 - library-import registration checks after adding modules;
 - the retired-`PMF` environment linter, which admits no baseline exception;
 - Interop and Extern isolation checks;

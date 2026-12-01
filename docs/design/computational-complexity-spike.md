@@ -217,8 +217,7 @@ The reproducible checks are:
 ```bash
 lake build
 lake build VCVioTest
-./scripts/test-axiomsweep.sh
-lake exe axiomsweep --check
+./scripts/validate.sh --axioms
 bash scripts/test-complexity-backend-isolation.sh
 bash scripts/check-complexity-backend-isolation.sh
 
