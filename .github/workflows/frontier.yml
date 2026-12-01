@@ -24,23 +24,21 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+permissions:
+  contents: read
+
 jobs:
-  frontier:
-    name: VCVioFrontier
+  changes:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    defaults:
-      run:
-        working-directory: VCVioFrontier
+    outputs:
+      prose: ${{ steps.changes.outputs.prose }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 2
       - name: Identify prose-only pull requests
         id: changes
-        if: github.event_name == 'pull_request'
-        working-directory: .
         env:
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
@@ -53,15 +51,22 @@ jobs:
             echo 'prose=true' >> "$GITHUB_OUTPUT"
           fi
 
+  build:
+    name: Build VCVioFrontier
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.prose != 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: VCVioFrontier
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: bash ../scripts/free-ci-disk-space.sh
-        if: steps.changes.outputs.prose != 'true'
       - uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9
-        if: steps.changes.outputs.prose != 'true'
         with:
           version: "0.13.6"
           enable-cache: false
       - name: Restore pinned dependencies
-        if: steps.changes.outputs.prose != 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         id: deps
         with:
@@ -70,7 +75,6 @@ jobs:
             !VCVioFrontier/.lake/packages/**/*.setup.json
           key: frontier-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('VCVioFrontier/lean-toolchain', 'VCVioFrontier/lake-manifest.json') }}
       - uses: leanprover/lean-action@fe408643ea7367d8c0404a8be3975bb145f5fb64 # v1
-        if: steps.changes.outputs.prose != 'true'
         with:
           lake-package-directory: VCVioFrontier
           auto-config: false
@@ -80,19 +84,12 @@ jobs:
           use-github-cache: false
           use-mathlib-cache: false
       - run: lake exe cache get
-        if: steps.changes.outputs.prose != 'true'
       - run: uv run --no-project --python 3.12 python scripts/check-pins.py
-        if: steps.changes.outputs.prose != 'true'
       - run: lake build VCVioFrontier VCVioFrontierExamples
-        if: steps.changes.outputs.prose != 'true'
       - run: lake test
-        if: steps.changes.outputs.prose != 'true'
       - run: lake exe mk_all --lib VCVioFrontier --module --check
-        if: steps.changes.outputs.prose != 'true'
       - run: lake exe mk_all --lib VCVioFrontierExamples --module --check
-        if: steps.changes.outputs.prose != 'true'
       - name: Check axioms and sorry debt
-        if: steps.changes.outputs.prose != 'true'
         run: >-
           lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --check
       - name: Save pinned dependencies
@@ -103,3 +100,21 @@ jobs:
             VCVioFrontier/.lake/packages
             !VCVioFrontier/.lake/packages/**/*.setup.json
           key: frontier-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('VCVioFrontier/lean-toolchain', 'VCVioFrontier/lake-manifest.json') }}
+
+  frontier:
+    name: VCVioFrontier
+    needs: [changes, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Frontier result
+        env:
+          PROSE: ${{ needs.changes.outputs.prose }}
+          CHANGES: ${{ needs.changes.result }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          if [[ "$CHANGES" == success && "$PROSE" == true ]]; then
+            [[ "$BUILD" == skipped ]]
+          else
+            [[ "$BUILD" == success ]]
+          fi

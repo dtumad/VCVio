@@ -9,6 +9,9 @@ by installing a PolyFun handler. VCVio spells that fold `simulateQ`.
 
 From a separate checkout for the nested package, run the worked example from the repository root.
 
+CI runs these checks on every merge queue candidate. On a PR, the job skips the build when
+only the root README, CONTRIBUTING, or Markdown under `docs/` changes.
+
 ```sh
 cd VCVioFrontier && lake exe cache get && lake build VCVioFrontierTest.Examples.OneTimePad
 ```
@@ -140,9 +143,6 @@ lake exe mk_all --lib VCVioFrontier --module --check
 lake exe mk_all --lib VCVioFrontierExamples --module --check
 lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --check
 ```
-
-CI runs these checks on every merge queue candidate. On a PR, the job skips the build when
-only the root README, CONTRIBUTING, or Markdown under `docs/` changes.
 
 The pin check requires Python 3.11 or newer. After publishing a new PolyFun revision, run
 `python3 ./scripts/check-pins.py --sync-from /path/to/PolyFun <commit>` here to update the
