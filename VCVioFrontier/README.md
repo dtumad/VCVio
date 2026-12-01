@@ -141,6 +141,9 @@ lake exe mk_all --lib VCVioFrontierExamples --module --check
 lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --check
 ```
 
+CI runs these checks on every merge queue candidate. On a PR, the job skips the build when
+only the root README, CONTRIBUTING, or Markdown under `docs/` changes.
+
 The pin check requires Python 3.11 or newer. After publishing a new PolyFun revision, run
 `python3 ./scripts/check-pins.py --sync-from /path/to/PolyFun <commit>` here to update the
 two PolyFun dependencies, Frontier, CSLib, Mathlib and the toolchain together.
