@@ -141,6 +141,7 @@ lake exe mk_all --lib VCVioFrontierExamples --module --check
 lake exe axiomsweep --root VCVioFrontier --root VCVioFrontierExamples --check
 ```
 
-The pin check requires Python 3.11 or newer. After publishing a new PolyFun revision, run
+The pin check requires Python 3.11 or newer. It verifies the toolchain and every Git
+dependency against the lockfiles in the pinned PolyFunFrontier and cslib-frontier checkouts. After publishing a new PolyFun revision, run
 `python3 ./scripts/check-pins.py --sync-from /path/to/PolyFun <commit>` here to update the
 two PolyFun dependencies, Frontier, CSLib, Mathlib and the toolchain together.

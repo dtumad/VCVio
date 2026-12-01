@@ -50,15 +50,14 @@ def check_root(root):
 
 
 
-def check(root=ROOT):
-    manifest = json.loads((root / "lake-manifest.json").read_text())
-    locked = {p["name"].strip("«»"): p for p in manifest["packages"]}
+def check_sources(root, locked):
     ours = {name: package.get("rev") for name, package in locked.items()}
     declared = {r["name"]: r for r in tomllib.loads((root / "lakefile.toml").read_text())["require"]}
     errors = []
     for name in PINNED:
         rev = declared.get(name, {}).get("rev", "")
-        if not re.fullmatch("[0-9a-f]{40}", rev) or rev != ours.get(name):
+        if not re.fullmatch("[0-9a-f]{40}", rev) or (rev != ours.get(name)
+                or rev != locked.get(name, {}).get("inputRev")):
             errors.append(f"{name} requires one full revision shared by lakefile and manifest")
     if ours.get("PolyFun") != ours.get("PolyFunFrontier"):
         errors.append("PolyFun and its nested package must come from the same commit")
@@ -71,19 +70,27 @@ def check(root=ROOT):
                 or entry.get("url") != polyfun_url or entry.get("subDir") != subdir):
             errors.append(f"{name} must resolve from the canonical PolyFun repository at {subdir or '.'}")
 
-    packages = root / manifest["packagesDir"]
-    toolchain = (root / "lean-toolchain").read_text().strip()
-    for peer in (packages / "PolyFunFrontier/PolyFunFrontier", packages / "cslib-frontier"):
-        if (peer / "lean-toolchain").read_text().strip() != toolchain:
-            errors.append(f"lean-toolchain differs from {peer.name}")
-        for name, rev in revisions((peer / "lake-manifest.json").read_text()).items():
-            # PolyFunFrontier's local parent path resolves to our pinned PolyFun checkout.
-            if rev is not None and ours.get(name) != rev:
-                errors.append(f"{name} must match {peer.name}'s lockfile at {rev}")
     if errors:
         sys.exit("\n".join(errors))
-    print(f"VCVioFrontier agrees with PolyFun {ours['PolyFun'][:12]} and "
-          f"cslib-frontier {ours['cslib-frontier'][:12]} on {toolchain}")
+
+
+def check(root=ROOT):
+    manifest = json.loads((root / "lake-manifest.json").read_text())
+    locked = {p["name"].strip("«»"): p for p in manifest["packages"]}
+    check_sources(root, locked)
+    packages = root / manifest["packagesDir"]
+    # The optional package owns this helper on its own toolchain and PolyFun pin.
+    sys.path.insert(0, str(packages / "PolyFunFrontier/PolyFunFrontier/scripts"))
+    from frontier_pins import peer_errors
+
+    toolchain = (root / "lean-toolchain").read_text().strip()
+    errors = []
+    for name in ("PolyFunFrontier", "cslib-frontier"):
+        errors.extend(peer_errors(locked, name, packages / name, toolchain))
+    if errors:
+        sys.exit("\n".join(errors))
+    print(f"VCVioFrontier agrees with PolyFun {locked['PolyFun']['rev'][:12]} and "
+          f"cslib-frontier {locked['cslib-frontier']['rev'][:12]} on {toolchain}")
 
 
 def sync(repo, ref):

@@ -56,14 +56,13 @@ class FrontierPins(unittest.TestCase):
     def test_polyfun_locations(self):
         for name in ("lakefile.toml", "lake-manifest.json", "lean-toolchain"):
             (self.package / name).write_bytes((PINS["ROOT"] / name).read_bytes())
-        for name in ("PolyFunFrontier/PolyFunFrontier", "cslib-frontier"):
-            peer = self.package / ".lake/packages" / name
-            peer.mkdir(parents=True)
-            (peer / "lake-manifest.json").write_text('{"packages":[]}')
-            (peer / "lean-toolchain").write_bytes((self.package / "lean-toolchain").read_bytes())
         lock = self.package / "lake-manifest.json"
+        def check():
+            locked = {p["name"].strip("«»"): p for p in json.loads(lock.read_text())["packages"]}
+            PINS["check_sources"](self.package, locked)
+
         original = lock.read_text()
-        PINS["check"](self.package)
+        check()
         for field, value in (("url", "https://example.org/PolyFun"), ("subDir", None),
                              ("rev", "1" * 40)):
             with self.subTest(field=field):
@@ -71,7 +70,7 @@ class FrontierPins(unittest.TestCase):
                 next(p for p in manifest["packages"] if p["name"] == "PolyFunFrontier")[field] = value
                 lock.write_text(json.dumps(manifest))
                 with self.assertRaisesRegex(SystemExit, "PolyFunFrontier"):
-                    PINS["check"](self.package)
+                    check()
 
         # Agreement between the nested lakefile and lockfile still requires the canonical remote.
         upstream = "https://github.com/Verified-zkEVM/PolyFun"
@@ -80,7 +79,7 @@ class FrontierPins(unittest.TestCase):
         config.write_text(config.read_text().replace(upstream, other))
         lock.write_text(original.replace(upstream, other))
         with self.assertRaisesRegex(SystemExit, "canonical PolyFun repository"):
-            PINS["check"](self.package)
+            check()
 
 
 if __name__ == "__main__":
