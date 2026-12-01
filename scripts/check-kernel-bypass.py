@@ -4,7 +4,7 @@
 This runs PolyFun's `check-kernel-bypass.py` on every `.lean` file that VCVio tracks, from the
 PolyFun revision that `lake-manifest.json` pins (see `polyfun.py`). A declaration added with
 `debug.skipKernelTC` set, or through the kernel's unchecked entry points, depends on no axiom,
-so `lake exe axiomsweep --check` reports it as clean. Run with `--help` for the options.
+so `lake exe polyfun-axiomsweep --root VCVio --root ToMathlib --root Extern --root LatticeCrypto --root HashSig --root Examples --check` reports it as clean. Run with `--help` for the options.
 """
 
 import sys

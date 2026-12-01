@@ -113,7 +113,7 @@ exec {shlex.quote(sys.executable)} "$@"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = (self.root / "calls").read_text().splitlines()
         self.assertIn("test -- --ffi", calls)
-        self.assertIn("exe axiomsweep --check", calls)
+        self.assertIn("exe polyfun-axiomsweep --root VCVio --root ToMathlib --root Extern --root LatticeCrypto --root HashSig --root Examples --check", calls)
 
     def test_comment_fences_run_in_the_default_pass(self):
         result = self.validate()

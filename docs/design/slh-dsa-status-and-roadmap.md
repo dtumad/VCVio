@@ -58,7 +58,7 @@ the coverage limitation recorded in issue #629 item 4. In `build.yml`'s
 of them changes, in place of the former per-library `lake exe mk_all --check` steps, and
 `scripts/check-expose-boundary.sh` caps the number of broadly exposed files per library (new
 modules use a plain `public section` with per-declaration `@[expose]`); in the build job,
-`lake exe axiomsweep --check` holds the axiom and `sorry` footprint at zero, with no
+the production axiom sweep holds the axiom and `sorry` footprint at zero, with no
 baseline or allowlist. `scripts/validate.sh` runs that per-PR gate
 locally in CI's order, with `--lint`, `--test`, `--ffi`, and `--axioms` selecting the slower
 passes.
@@ -608,7 +608,7 @@ longer true on `main`:
   `lake lint -- --style-only` over the libraries and every test module, and
   `uv run --no-project --python 3.12 python scripts/check-agent-docs.py` with `extract-doc-fragments.py --check`. Add `--test` for
   `lake test` (the three test libraries, the smoke test, and every SLH-DSA executable, with the
-  test-library warning budget applied to its log) and `--axioms` for `lake exe axiomsweep --check`
+  test-library warning budget applied to its log) and `--axioms` for the production axiom sweep
   before pushing a slice; `--lint` adds the Batteries environment linters. While iterating,
   `lake build HashSig HashSigTest` and the slice's own executable are the short loop, and
   `git diff --check` runs on every commit.

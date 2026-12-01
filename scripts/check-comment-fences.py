@@ -38,11 +38,7 @@ So the shape divides by what a warning *does*, not by whether a linter exists:
     `weak.linter.mathlibStandardSet`, and its `interop` job builds the modules it lists on every
     pull request, so the linter runs and warns there, but that job does not gate on warnings, and
     modules not yet listed are not elaborated.
-  - `scripts/`: per-PR CI *does* build it (`lake build VCVioAxiomSweepTestFixtures`, then
-    `lake exe axiomsweep --check`), but no source there has Mathlib in its import closure —
-    `AxiomSweep.lean` imports `Lean`, the axiom-sweep fixture modules import nothing outside
-    their own library — so `weak.linter.mathlibStandardSet` is dropped and the linter is
-    never registered. One Mathlib import in one fixture would flip that.
+  - Lean tools under `scripts/` can import Lean without registering Mathlib’s linters.
 
   `scripts/lint.py`'s text-based style pass reaches only `Interop/` of those three, and
   catches none of this in any file: its four linters have no model of a comment at all.

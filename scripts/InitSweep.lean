@@ -259,9 +259,7 @@ rest about reach.
   is not compiled at all (so it never enters the load-time population), and `f` — which must
   have the same type, hence is itself a parameterless value — is flagged in its place.
   Constructed and measured.
-* It sees only what the swept roots transitively import — the same blind spot
-  `scripts/AxiomSweep.lean` documents, with the same mitigation (pair it with the
-  import-completeness gate).
+* It sees only what the swept roots transitively import — pair it with the import-completeness gate.
 * Of the three test libraries, `VCVioTest` and `LatticeCryptoTest` have umbrella modules and **are**
   swept, by the `--root VCVioTest --root LatticeCryptoTest` invocation `scripts/validate.sh` and
   `.github/workflows/build.yml` run after `lake test` builds their oleans: 1570 constants, 79
@@ -300,8 +298,8 @@ open Lean
 
 namespace InitSweep
 
-/-- Root modules swept when no `--root` is given: the same six non-test libraries
-`scripts/AxiomSweep.lean` sweeps, and for the same reason — `Interop` is the declared TCB,
+/-- Root modules swept when no `--root` is given: the six non-test libraries covered by the axiom
+sweep. `Interop` is the declared TCB,
 bounded by its import-isolation gate, and is not built by the main CI build job. The two
 test libraries that have umbrella modules are swept by an explicit `--root` pair after
 `lake test` has built them; see the module docstring. -/

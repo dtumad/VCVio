@@ -43,7 +43,7 @@ Optional checks:
   --test    lake test (test libraries, SLH-DSA executables, smoke and oracle-cost tests)
   --ffi     with --test: also the native ML-KEM / ML-DSA / Falcon executables
             (initialises the third_party/ submodules; slow)
-  --axioms  ./scripts/test-axiomsweep.sh, then lake exe axiomsweep --check
+  --axioms  ./scripts/test-axiomsweep.sh, then lake exe polyfun-axiomsweep --root VCVio --root ToMathlib --root Extern --root LatticeCrypto --root HashSig --root Examples --check
 EOF
 }
 
@@ -161,7 +161,7 @@ if (( run_axioms )); then
   echo ""
   echo "# Checking axiom and sorry debt"
   ./scripts/test-axiomsweep.sh
-  lake exe axiomsweep --check
+  lake exe polyfun-axiomsweep --root VCVio --root ToMathlib --root Extern --root LatticeCrypto --root HashSig --root Examples --check
 fi
 
 echo ""

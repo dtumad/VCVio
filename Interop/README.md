@@ -78,7 +78,7 @@ Every sub-project's `README.md` has these sections, in this order:
   once for every directory `Interop/<Sub>/` holding a `lakefile.toml`, as listed by
   `scripts/interop-subprojects.py`. Each runs `lake exe cache get` and `lake build` in that
   directory, then `lake test` when `lake check-test` finds a test driver. It then runs
-  `lake exe axiomsweep --check` over the roots of the default libraries, which holds them at
+  `lake exe polyfun-axiomsweep --check` with an explicit `--root` for each default library root, which holds them at
   zero `sorry` and nonstandard-axiom debt.
 - **Imports.** `scripts/check-interop-isolation.sh` checks the import rules above, and the
   `Interop TCB Isolation` workflow (`.github/workflows/interop-isolation.yml`) runs it on every PR.

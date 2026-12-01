@@ -410,7 +410,7 @@ such as `SecurityGame.secureAgainst_of_reduction`, take the reduction as a funct
 cannot be stated for an adversary that exists only inside an existential.
 
 When the reduction is not implemented yet, do not fall back to `∃`, and do not land a `sorry`
-placeholder either: `lake exe axiomsweep --check` rejects every `sorryAx` dependency. Keep the
+placeholder either: `./scripts/validate.sh --axioms` rejects every `sorryAx` dependency. Keep the
 statement on its branch until the reduction is defined and the bound proved.
 
 `∃` remains appropriate for mathematical objects that the argument does not need to be efficient,

@@ -12,7 +12,7 @@ Before sending work for review:
 
 - Run `lake exe cache get && lake build`.
 - After adding new `.lean` files, run `./scripts/update-lib.sh`.
-- Do not merge `sorry`: `lake exe axiomsweep --check` fails on any `sorryAx` dependency. Keep
+- Do not merge `sorry`: `./scripts/validate.sh --axioms` fails on any `sorryAx` dependency. Keep
   partial work on its branch.
 - State security reductions for a named reduction, simulator, or extractor, not for one that merely
   exists. Adversary types carry no resource bound and Lean can choose witnesses classically, so

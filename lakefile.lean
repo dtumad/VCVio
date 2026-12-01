@@ -77,7 +77,7 @@ requirement authoritative over their inherited pins and makes
 -/
 require PolyFun from git
   "https://github.com/Verified-zkEVM/PolyFun" @
-  "0e115dce980124b319ab1c08fd4eb37bb3b3292e"
+  "3bc4b60352897493f5fbc94df1bc005fd30a79ac"
 
 /-
 The Mathlib-only quantum foundation (matrix maps, instruments, registers,
@@ -764,15 +764,6 @@ are pinned by elaboration. -/
 lean_exe slhdsa_limited_profile_tests where
   root := `HashSigTest.SLHDSA.LimitedProfile
 
-/-- Kernel-level axiom / `sorry` accounting across the non-test libraries, gated at zero debt
-with no baseline or allowlist. Complements the Interop TCB-isolation gate: that gate bounds
-imports, this one accounts for the axioms every declaration ultimately rests on.
-Runtime-imports built oleans, so run it after `lake build`. See `scripts/AxiomSweep.lean`. -/
-lean_exe axiomsweep where
-  srcDir := "scripts"
-  root := `AxiomSweep
-  supportInterpreter := true
-
 /-- Whole-library accounting of eagerly-initialised compiled code: the constants the Lean
 backend evaluates when their module is loaded, before any `main` runs, and the
 compiler-generated declarations it initialises beside them, when what runs builds an
@@ -806,13 +797,3 @@ build time. -/
 lean_lib VCVioInitSweepTestFixtures where
   srcDir := "scripts"
   globs := #[.submodules `VCVioInitSweepTestFixtures]
-
-/-- Isolated fixtures for the axiom-sweep mutation matrix, exercised by
-`scripts/test-axiomsweep.sh`. Not a default target, and deliberately carrying synthetic
-kernel taint: `sorryAx` reached directly and transitively, an axiom occurring only in a
-type, a mutual-inductive family whose taint crosses the cycle, and names that imitate the
-generated `._native.` suffix. Kept out of every aggregate so the taint stays quarantined
-from the swept libraries. -/
-lean_lib VCVioAxiomSweepTestFixtures where
-  srcDir := "scripts"
-  globs := #[.submodules `VCVioAxiomSweepTestFixtures]

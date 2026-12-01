@@ -7,7 +7,7 @@ one, cite the row in docs/reading/upstream-alignment.md. -->
 
 ## Verification
 
-<!-- The commands run locally, e.g. `lake build <libs> VCVioTest`, `lake exe axiomsweep --check`,
+<!-- The commands run locally, e.g. `lake build <libs> VCVioTest`, `./scripts/validate.sh --axioms`,
 `./scripts/update-lib.sh`, `lake lint -- --env-only`, `lake exe lint-style <libs>`,
 `uv run --no-project --python 3.12 python scripts/check-agent-docs.py`. -->
 
@@ -18,7 +18,7 @@ one, cite the row in docs/reading/upstream-alignment.md. -->
 - [ ] New files use plain `public section` with per-declaration `@[expose]` (*Module Scopes*), and
       the expose-boundary baseline was lowered in this PR if a file was converted.
 - [ ] `./scripts/update-lib.sh` leaves the umbrella files unchanged, and
-      `lake exe axiomsweep --check` passes: no `sorry` and no non-standard axiom.
+      `./scripts/validate.sh --axioms` passes: no `sorry` and no non-standard axiom.
 - [ ] No `set_option linter.* false`, no deprecated aliases (`docs/agents/gotchas.md` §18, §23),
       and no native FFI test executables on the PR path.
 - [ ] Documentation touched by the change is updated and `uv run --no-project --python 3.12 python scripts/check-agent-docs.py`

@@ -200,7 +200,7 @@ jobs:
           roots="$(uv run --no-project --python 3.12 python ../../scripts/interop-subprojects.py roots .)"
           args=()
           while read -r root; do args+=(--root "$root"); done <<< "$roots"
-          lake exe axiomsweep "${args[@]}" --check
+          lake exe polyfun-axiomsweep "${args[@]}" --check
 
   downstream_stub_link:
     name: Downstream Consumer Build (no submodules)
@@ -379,12 +379,7 @@ jobs:
             git log -1 --format=%s
             echo "EOF"
           } >> "$GITHUB_ENV"
-      # The axiom-sweep and init-sweep self-tests show that those gates can still fail. Their
-      # fixtures import only Mathlib and themselves, so the result depends on nothing but the
-      # tools and fixtures under `scripts/`, the toolchain, the manifest, the lakefile and this
-      # workflow. Pull-request and merge-queue runs skip them unless one of those changed; `main`,
-      # the nightly and manual runs always run them. (The documentation name checker's self-test
-      # cites library declarations, so it always runs.)
+      # The init-sweep fixtures depend on the scripts, dependencies and Lake configuration.
       - name: Decide whether the tool self-tests run
         id: tool-tests
         env:
@@ -483,16 +478,10 @@ jobs:
       # do infrastructure failures (exit 2: bad arguments, unimportable roots, tool
       # breakage) — a broken tool must never read as a clean verdict.
       # Sweeps the non-test libraries; each Interop sub-project's job sweeps its own roots.
-      # Exercise the sweep against its own fixtures before trusting its verdict on the
-      # library: the fixtures carry synthetic taint of each shape the tool reasons about
-      # (direct and transitive `sorryAx`, an axiom occurring only in a type, a mutual
-      # family whose taint crosses the cycle, generated `._native.` name shapes), plus
-      # the exit-code matrix CI depends on.
-      - name: Test the axiom sweep tool
-        if: steps.tool-tests.outputs.run == 'true'
+      - name: Test the downstream axiom sweep
         run: ./scripts/test-axiomsweep.sh
       - name: Axiom sweep
-        run: lake exe axiomsweep --check
+        run: lake exe polyfun-axiomsweep --root VCVio --root ToMathlib --root Extern --root LatticeCrypto --root HashSig --root Examples --check
       # The eager-initialisation ratchet. A top-level constant of non-function type is
       # evaluated when its module is loaded, before any `main` runs, so a finiteness
       # instance written the obvious way builds an enumeration of its carrier at start-up
