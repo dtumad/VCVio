@@ -10,15 +10,14 @@ public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Extraction
 import all VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Extraction
 
 /-!
-# Record inspections and running time of Fischlin's online extractor
+# Record inspections and priced work of Fischlin's online extractor
 
 An instrumented `findSome?` runs the actual nested search and charges a price for each log record
 it inspects. `onlineExtractWithScanCount` charges one per record, counting inspections;
 `onlineExtractTimed` charges a given price per record and a given price for the Σ-extractor, and
-`onlineExtractTimed_le` bounds its running time. Erasing the charges recovers `onlineExtract` as a
-program equality. Each inspected record may compare an entire commitment vector and evaluate the
-Σ-verifier, so a record inspection is not a constant-time machine instruction or a random-oracle
-query.
+`onlineExtractTimed_le` bounds their sum. Erasing charges recovers `onlineExtract` as a program
+equality. Each inspection may compare an entire commitment vector and evaluate the Σ-verifier.
+Its cost depends on the price supplied for the record.
 -/
 
 public section
@@ -162,10 +161,10 @@ theorem onlineExtractWithScanCount_le (x : Stmt) (π : FischlinProof Commit Chal
       obtain ⟨w, _, rfl⟩ := hz
       exact hs
 
-/-! ## Running time -/
+/-! ## Priced inspections and extraction -/
 
-/-- The online extractor with a running time: each record it inspects is charged `price` of
-the record, and the Σ-extractor, run at most once, is charged `extractPrice`. -/
+/-- The online extractor charges `price` for each inspected record and `extractPrice` when it
+runs the Σ-extractor. Traversing the repetition indices incurs no separate charge. -/
 def onlineExtractTimed
     (price : ((_t : FischlinROInput Stmt Commit Chal Resp ρ M) × Fin (2 ^ b)) → ℕ)
     (extractPrice : ℕ) (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
@@ -176,7 +175,7 @@ def onlineExtractTimed
     (fun w => (some w, cost + extractPrice)) <$> σ.extract c₁ r₁ c₂ r₂
   | (none, cost) => pure (none, cost)
 
-/-- Erasing the running time recovers the actual extractor. -/
+/-- Erasing the accumulated charge recovers the actual extractor. -/
 theorem onlineExtractTimed_fst
     (price : ((_t : FischlinROInput Stmt Commit Chal Resp ρ M) × Fin (2 ^ b)) → ℕ)
     (extractPrice : ℕ) (x : Stmt) (π : FischlinProof Commit Chal Resp ρ)
@@ -188,7 +187,7 @@ theorem onlineExtractTimed_fst
   rcases scanRecordsPriced σ ρ b M price x π log with ⟨_ | ⟨c₁, r₁, c₂, r₂⟩, cost⟩ <;>
     simp [monad_norm]
 
-/-- At one unit per record and nothing for the Σ-extractor, the running time is the inspection
+/-- At one unit per record and nothing for the Σ-extractor, the accumulated charge is the inspection
 count. -/
 theorem onlineExtractTimed_eq_onlineExtractWithScanCount (x : Stmt)
     (π : FischlinProof Commit Chal Resp ρ)
@@ -199,11 +198,13 @@ theorem onlineExtractTimed_eq_onlineExtractWithScanCount (x : Stmt)
   rcases scanRecordsPriced σ ρ b M (fun _ => 1) x π log with
     ⟨_ | ⟨c₁, r₁, c₂, r₂⟩, cost⟩ <;> simp [monad_norm]
 
-/-- **Running time of the online extractor.** If inspecting one record costs at most
-`inspectPrice`, the extractor runs within `ρ * log.length * inspectPrice + extractPrice`.
+/-- **Priced work of the online extractor.** If each inspection is charged at most
+`inspectPrice`, the total charge is at most `ρ * log.length * inspectPrice + extractPrice`.
+The model charges only inspections and extraction. An empty log incurs zero charge even as the
+outer search visits the `ρ` repetitions.
 
-An inspection compares the statement, the vector of `ρ` commitments, the repetition index and a
-challenge, and runs the Σ-verifier once. With a log of `Q` queries the bound therefore reads
+An inspection may compare the statement, the vector of `ρ` commitments, the repetition index
+and a challenge, and evaluate the Σ-verifier. With a log of `Q` queries this charge bound reads
 `ρ · Q · (t_stmt + ρ · t_commit + t_rep + t_verify + t_chal) + t_extract`: quadratic in `ρ`
 through the commitment comparison. -/
 theorem onlineExtractTimed_le

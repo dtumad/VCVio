@@ -9,6 +9,7 @@ module
 public import VCVio.CryptoFoundations.Fischlin.ExtractionGuarantee
 public import VCVio.CryptoFoundations.Fischlin.ExtractionCost
 public import VCVioTest.FiatShamirKnowledgeExtraction
+import all VCVio.CryptoFoundations.Fischlin.ExtractionCost
 
 /-!
 # Fischlin extraction and log-inspection consumers
@@ -80,6 +81,13 @@ example (log : QueryLog (fischlinROSpec Unit Bool Bool Unit 1 1 Unit)) :
     Prod.fst <$> onlineExtractTimed protocol 1 1 Unit (fun _ => 3) 5 () proof log =
       onlineExtract protocol 1 1 Unit () proof log :=
   onlineExtractTimed_fst protocol 1 1 Unit _ 5 () proof log
+
+-- A rejected record costs three. A subsequent match adds three plus five for extraction.
+example : onlineExtractTimed protocol 1 1 Unit (fun _ => 3) 5 () proof
+    [⟨{ record with chal := false }, 0⟩] = pure (none, 3) := by rfl
+
+example : onlineExtractTimed protocol 1 1 Unit (fun _ => 3) 5 () proof
+    [⟨{ record with chal := false }, 0⟩, ⟨record, 0⟩] = pure (some (), 11) := by rfl
 
 -- Three units per inspected record and five for the Σ-extractor.
 example (log : QueryLog (fischlinROSpec Unit Bool Bool Unit 1 1 Unit))
