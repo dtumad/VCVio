@@ -767,6 +767,7 @@ public import VCVio.ProgramLogic.Unary.WP.Measure
 public import VCVio.ProgramLogic.Unary.WP.Necessary
 public import VCVio.ProgramLogic.Unary.WP.NecessarySpecs
 public import VCVio.ProgramLogic.Unary.WP.OracleMeasure
+public import VCVio.ProgramLogic.Unary.WP.PrWP
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic
 public import VCVio.ProgramLogic.Unary.WP.Probabilistic.Measure
 public import VCVio.ProgramLogic.Unary.WP.Run

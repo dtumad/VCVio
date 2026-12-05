@@ -9,6 +9,7 @@ module
 public import VCVio.ProgramLogic.NotationCore
 public import VCVio.ProgramLogic.Unary.WP.LowerSpecs
 public import VCVio.ProgramLogic.Unary.WP.Run
+public import VCVio.ProgramLogic.Unary.WP.PrWP
 public import ToMathlib.Tactic.Simproc.ReindexSum
 public meta import VCVio.ProgramLogic.Tactics.Common.Core
 public meta import VCVio.ProgramLogic.Tactics.Common.Suggestions
@@ -109,13 +110,18 @@ def bridge : TacticM (TSyntax `tactic) := `(tactic| (
   try (simp only [OracleComp.ProgramLogic.Triple, Std.WP.Triple.iff, ExactWPMonad.wp_map]
        first | rw [StateT.wp_run_eq] | rw [ReaderT.wp_run_eq])))
 
-/-- An event of probability one as a core triple. -/
+/-- An event of probability one as a core triple. An event written `PrW{…}[…]` is already a
+weakest precondition, and core's `Triple.iff` makes it a triple. -/
 def oneTriple : TacticM (TSyntax `tactic) :=
-  `(tactic| rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_prEvent_eq_one])
+  `(tactic| first
+    | rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_prEvent_eq_one]
+    | rw [prWP_eq_one_iff_triple])
 
 /-- A lower bound on an event as a core triple. -/
 def lowerTriple : TacticM (TSyntax `tactic) :=
-  `(tactic| rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_le_prEvent])
+  `(tactic| first
+    | rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_le_prEvent]
+    | rw [le_prWP_iff_triple])
 
 /-- An event of probability one, or a lower bound on an event, as a core triple. -/
 def eventTriple : TacticM (TSyntax `tactic) := do
