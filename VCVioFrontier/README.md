@@ -95,11 +95,14 @@ import VCVioFrontierExamples.ElGamal.Bound
    identifies the output of `R.machine` at its certified clock with the encoded result of the
    original handled reduction. The clock bounds supported runs on every input word.
    The machine and its clock are chosen from `ddhReduction_isPPT`, which is proved by a
-   derivation with one PolyFun rule per bind and per request of `reductionSource`. `eval_ddhReduction_fixedBits` also identifies
-   the reducer’s law with the fair mixture of Frontier’s two fixed-bit distinguishers after
-   scoring their guesses.
+   derivation with one PolyFun rule per bind and per request of `reductionSource`.
+   `ddhReduction_isPPT_of_costD` proves the same statement by writing the reduction as a term of
+   PolyFun’s cost language D and applying D’s realization theorem. `eval_ddhReduction_fixedBits`
+   also identifies the reducer’s law with the fair mixture of Frontier’s two fixed-bit
+   distinguishers after scoring their guesses.
    [Machine correspondence](VCVioFrontierExamples/ElGamal/Security.lean) ·
    [Certificate and fixed-bit comparison](VCVioFrontierExamples/ElGamal/Reduction.lean) ·
+   [Certificate through D](VCVioFrontierExamples/ElGamal/CostD.lean) ·
    [Frontier’s distinguisher](https://github.com/cslib-community/cslib-frontier/blob/860fbef20696ee6d4758e9ef62c2228e3ffcb19f/CslibFrontier/Crypto/Computational/ElGamal.lean#L559)
 3. **Install the exponent handler in the honest algorithms.** Fixed exponents recover every
    encoded group-element message for every secret and nonce. A stateful tape handler feeds these

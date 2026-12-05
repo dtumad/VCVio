@@ -2,6 +2,7 @@ module  -- shake: keep-all --deprecated_module: ignore
 
 public import VCVioFrontierExamples.ElGamal.Bound
 public import VCVioFrontierExamples.ElGamal.Choice
+public import VCVioFrontierExamples.ElGamal.CostD
 public import VCVioFrontierExamples.ElGamal.Honest
 public import VCVioFrontierExamples.ElGamal.HonestPrograms
 public import VCVioFrontierExamples.ElGamal.Reduction
