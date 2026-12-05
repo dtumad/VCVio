@@ -117,8 +117,7 @@ lemma prEvent_coord_mOfFn_le {α : Type} {m : Type → Type v}
     (n : ℕ) (g : Fin n → m α) (i : Fin n) (p : α → Prop) :
     Pr{let v ← Fin.mOfFn n g}[p (v i)] ≤ Pr{let x ← g i}[p x] := by
   rw [prEvent_coord_mOfFn_eq_mul]
-  exact mul_le_of_le_one_right bot_le (Finset.prod_le_one fun _ _ ↦
-    MeasureTheory.measure_le_one _ _)
+  exact mul_le_of_le_one_right bot_le (Finset.prod_le_one fun _ _ ↦ prEvent_le_one _)
 
 /-- A coordinate marginal is exact when every other factor has full success mass. -/
 lemma prEvent_coord_mOfFn {α : Type} {m : Type → Type v}
@@ -191,8 +190,7 @@ lemma prEvent_coord_mPi_le {α ι : Type} {m : Type → Type v}
     Pr{let v ← Fintype.mPi g}[p (v i)] ≤ Pr{let x ← g i}[p x] := by
   classical
   rw [prEvent_coord_mPi_eq_mul]
-  exact mul_le_of_le_one_right bot_le (Finset.prod_le_one fun _ _ ↦
-    MeasureTheory.measure_le_one _ _)
+  exact mul_le_of_le_one_right bot_le (Finset.prod_le_one fun _ _ ↦ prEvent_le_one _)
 
 /-- Other factors with full success mass give an exact coordinate event marginal. -/
 lemma prEvent_coord_mPi {α ι : Type} {m : Type → Type v}
