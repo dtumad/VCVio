@@ -97,7 +97,7 @@ attribute [pvcgen_wp] OracleComp.ProgramLogic.prEvent_eq_wp ExactWPMonad.wp_pure
   OracleComp.ProgramLogic.wp_HasQuery_query OracleComp.ProgramLogic.wp_liftM_query
   OracleComp.ProgramLogic.wp_monadLift_query OracleComp.ProgramLogic.wp_simulateQ_eq
   OracleComp.ProgramLogic.wp_simulateQ_run'_eq OracleComp.ProgramLogic.wp_liftComp
-  Function.comp_def OracleComp.ProgramLogic.propInd_and OracleComp.ProgramLogic.wp_add
+  Function.comp_def propInd_and OracleComp.ProgramLogic.wp_add
   OracleComp.ProgramLogic.wp_mul_const OracleComp.ProgramLogic.wp_const_mul
   OracleComp.ProgramLogic.wp_const
 
@@ -110,7 +110,7 @@ attribute [pvcgen_runs] loggingOracle.map_fst_run_simulateQ OracleComp.ProgramLo
 attribute [pvcgen_programs] StateT.run'_eq HasQuery.instOfMonadLift_query simulateQ_query
   OracleQuery.input_query OracleQuery.cont_query LawfulFunctor.id_map
 
-attribute [pvcgen_finish] OracleComp.ProgramLogic.propInd_eq_ite tsum_bool
+attribute [pvcgen_finish] propInd_eq_ite tsum_bool
   Nat.card_eq_fintype_card Finset.filter_eq' tsum_fintype Finset.sum_ite_eq Finset.sum_ite_eq'
   pow_succ one_div Fin.is_le
 
@@ -214,7 +214,7 @@ def compare : TacticM (TSyntax `tactic) := `(tactic| (
 /-- Indicators compared pointwise, by cases on each event. -/
 def cases : TacticM (TSyntax `tactic) := `(tactic| (
   classical
-  simp only [OracleComp.ProgramLogic.propInd_eq_ite] at *
+  simp only [propInd_eq_ite] at *
   first | (split_ifs <;> simp_all) | simp_all))
 
 /-- Queries and simulations in their normal form, for the default simp set. -/

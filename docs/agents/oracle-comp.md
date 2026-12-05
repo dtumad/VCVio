@@ -417,9 +417,9 @@ transport, not a simp rule). A lifted query denotes its answer measure (`evalDis
 and `evalDist_liftM_query_uniform` for `uniformOn Set.univ` under `UniformAnswerMeasure`), and
 `evalDist_apply_univ_eq_one` / `prEvent_true_eq_one` record that oracle computations are lossless.
 
-Events `Pr{…}[…]` are `prEvent`, the mass on `True`. `prEvent_eq_evalDist`,
-`prEvent_eq_evalDist_of_discrete`, and `prEvent_eq_evalDist_singleton` rewrite an event to the
-measure of a set as explicit steps. None of them is a default `simp` rule, so `simp` keeps event
+Events `Pr{…}[…]` are `prEvent`, the expectation of the indicator, which is the mass on `True`
+(`prEvent_def`). `prEvent_eq_evalDist`, `prEvent_eq_evalDist_of_discrete`, and
+`prEvent_eq_evalDist_singleton` rewrite an event to the measure of a set as explicit steps. None of them is a default `simp` rule, so `simp` keeps event
 goals in `prEvent` normal form.
 
 There is also a *syntactic* uniform-sampling handler that rewrites queries into `ProbComp` (i.e.

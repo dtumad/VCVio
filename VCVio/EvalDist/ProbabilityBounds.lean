@@ -469,7 +469,7 @@ theorem bind_eq_attach_bind (mx : m α) (f : α → m β) :
 variable [EvalDistSemantics m]
 
 /-- The trivially true event is unchanged by attachment. -/
-theorem prEvent_true_attach (mx : m α) :
+theorem prEvent_true_attach [LawfulEvalDistSemantics m] (mx : m α) :
     Pr{let _ ← MonadAttach.attach mx}[True] = Pr{let _ ← mx}[True] := by
   conv_rhs => rw [← WeaklyLawfulMonadAttach.map_attach (x := mx)]
   rw [prEvent_map]

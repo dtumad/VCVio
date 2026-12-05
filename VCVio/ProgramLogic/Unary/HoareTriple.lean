@@ -33,7 +33,6 @@ through `open scoped Std.WP OracleComp.Lower`. The definitions `wp` and `Triple`
 
 ## Main definitions
 
-* `OracleComp.ProgramLogic.propInd P`: `1` if `P` holds and `0` otherwise, as a value in `ℝ≥0∞`.
 * `OracleComp.ProgramLogic.wp oa post`: the expected value of `post` on the output of `oa`.
 * `OracleComp.ProgramLogic.Triple pre oa post`: the expected value of `post` on the output of
   `oa` is at least `pre`.
@@ -68,46 +67,6 @@ universe u
 open scoped OracleSpec.PrimitiveQuery
 
 namespace OracleComp.ProgramLogic
-
-/-! ## Prop-to-ℝ≥0∞ indicator -/
-
-open scoped Classical in
-/-- `propInd P` is `1` if `P` holds and `0` otherwise, as a value in `ℝ≥0∞`. The expectation of
-`fun x => propInd (p x)` is the probability of the event `p` (`prEvent_eq_wp_propInd`).
-`VCVio.ProgramLogic.NotationCore` writes it `𝟙⟦P⟧`. -/
-noncomputable def propInd (P : Prop) : ℝ≥0∞ := if P then 1 else 0
-
-@[simp] lemma propInd_true : propInd True = 1 := ite_eq_left trivial
-@[simp] lemma propInd_false : propInd False = 0 := ite_eq_right id
-
-lemma propInd_eq_ite {P : Prop} [Decidable P] : propInd P = if P then 1 else 0 := by simp [propInd]
-
-open scoped Classical in
-@[simp] lemma propInd_and {P Q : Prop} : propInd (P ∧ Q) = propInd P * propInd Q := by
-  unfold propInd; split_ifs <;> simp_all
-
-open scoped Classical in
-@[gcongr] lemma propInd_mono {P Q : Prop} (h : P → Q) : propInd P ≤ propInd Q := by
-  unfold propInd; split_ifs <;> simp_all
-
-lemma propInd_le_one (P : Prop) : propInd P ≤ 1 := by
-  unfold propInd; split_ifs <;> simp
-
-open scoped Classical in
-lemma propInd_eq_one_iff {P : Prop} : propInd P = 1 ↔ P := by simp [propInd]
-
-open scoped Classical in
-lemma propInd_eq_zero_iff {P : Prop} : propInd P = 0 ↔ ¬P := by simp [propInd]
-
-open scoped Classical in
-lemma propInd_or_le {P Q : Prop} : propInd (P ∨ Q) ≤ propInd P + propInd Q := by
-  unfold propInd; split_ifs <;> simp_all
-
-open scoped Classical in
-lemma propInd_not {P : Prop} : propInd (¬P) = 1 - propInd P := by
-  unfold propInd; split_ifs <;> simp_all
-
-
 
 variable {ι : Type u} {spec : OracleSpec ι}
 variable {α β σ : Type}
@@ -380,39 +339,25 @@ theorem triple_dite {c : Prop} [Decidable c] {pre : ℝ≥0∞}
   · exact ht h
   · exact hf h
 
-open scoped Classical in
-/-- An observed event probability is WP of its indicator assertion. -/
-lemma prEvent_eq_wp_indicator (oa : OracleComp spec α) (p : α → Prop)
-    [DecidablePred p] :
-    Pr{let x ← oa}[p x] = wp oa (fun x ↦ if p x then 1 else 0) := by
-  rw [prEvent_eq_evalDist_map]
-  have h := wp_eq_lintegral (p <$> oa) (fun b ↦ if b then 1 else 0) Measurable.of_discrete
-  rw [wp_map] at h
-  have hi : (fun b : Prop ↦ if b then (1 : ℝ≥0∞) else 0) =
-      ({True} : Set Prop).indicator (fun _ ↦ 1) := by
-    funext b
-    simp only [Set.indicator_apply, Set.mem_singleton_iff, eq_iff_iff, iff_true]
-  calc
-    _ = ∫⁻ b : Prop, (if b then 1 else 0) ∂𝒟[p <$> oa] := by
-      rw [hi, lintegral_indicator_const (measurableSet_singleton True), one_mul]
-    _ = _ := h.symm.trans (by
-      congr 1
-      funext x
-      by_cases hx : p x <;> simp [hx])
+/-- The probability of a proposition-valued computation is the expectation of its indicator.
+An event over several draws, `Pr{let x ← oa; let y ← ob x}[p x y]`, is of this form. -/
+lemma prEvent_eq_wp {ι : Type u} {spec : OracleSpec ι} [OracleSpec.AnswerMeasure spec]
+    (mx : OracleComp spec Prop) : prEvent mx = wp mx (fun P => propInd P) :=
+  ExpectationWP.prEvent_eq_wp mx
 
 /-- Event probability is WP of its proposition indicator. -/
 lemma prEvent_eq_wp_propInd {ι : Type u} {spec : OracleSpec ι}
     [OracleSpec.AnswerMeasure spec] {α : Type}
     (oa : OracleComp spec α) (p : α → Prop) :
-    Pr{let x ← oa}[p x] = wp oa (fun x => propInd (p x)) := by
-  classical
-  simpa only [propInd_eq_ite] using prEvent_eq_wp_indicator oa p
+    Pr{let x ← oa}[p x] = wp oa (fun x => propInd (p x)) :=
+  (prEvent_eq_wp (p <$> oa)).trans (wp_map p oa fun P => propInd P)
 
-/-- The probability of a proposition-valued computation is the expectation of its indicator.
-An event over several draws, `Pr{let x ← oa; let y ← ob x}[p x y]`, is of this form. -/
-lemma prEvent_eq_wp {ι : Type u} {spec : OracleSpec ι} [OracleSpec.AnswerMeasure spec]
-    (mx : OracleComp spec Prop) : prEvent mx = wp mx (fun P => propInd P) := by
-  simpa using prEvent_eq_wp_propInd mx id
+open scoped Classical in
+/-- An observed event probability is WP of its indicator assertion. -/
+lemma prEvent_eq_wp_indicator (oa : OracleComp spec α) (p : α → Prop)
+    [DecidablePred p] :
+    Pr{let x ← oa}[p x] = wp oa (fun x ↦ if p x then 1 else 0) := by
+  simpa only [propInd_eq_ite] using prEvent_eq_wp_propInd oa p
 
 /-- Assertions agreeing on possible outputs have equal quantitative WP. -/
 lemma wp_congr_of_support (oa : OracleComp spec α) {f g : α → ℝ≥0∞}
