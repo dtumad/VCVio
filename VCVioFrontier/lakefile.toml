@@ -14,19 +14,22 @@ name = "VCVio"
 path = ".."
 
 # Resolve both nested imports from one PolyFun revision on Frontier’s toolchain.
-# This revision is the head of draft pull request Verified-zkEVM/PolyFun#646, rules for mapped
-# binds and handled monomial calls, which stacks on #643, #641, #639, #638, #634, #633 and #632.
-# A force-push to #646's branch can strand it. Move both pins to a commit on PolyFun's main
-# branch with `scripts/check-pins.py --sync-from` once those pull requests merge.
+# This revision is the branch `dtumad/cost-d-first-order` of the fork dtumad/PolyFun: the head of
+# draft pull request Verified-zkEVM/PolyFun#605 (the cost language D of #524, compiled to
+# polynomial runs, and its realization theorem), which stacks on #646 and the pull requests below
+# it, and one more commit that gives D's primitives and calls first-order arities. GitHub serves a
+# fork's commits from the canonical URL. Deleting or force-pushing that branch can strand the
+# revision. Move both pins to a commit on PolyFun's main branch with
+# `scripts/check-pins.py --sync-from` once these changes merge.
 [[require]]
 name = "PolyFunFrontier"
 git = { url = "https://github.com/Verified-zkEVM/PolyFun", subDir = "PolyFunFrontier" }
-rev = "4fbbb074369b29c260149e3adb46116592fb0e7f"
+rev = "0caebf6f33d492d4345c8848ed9066a1289620d4"
 
 [[require]]
 name = "PolyFun"
 git = "https://github.com/Verified-zkEVM/PolyFun"
-rev = "4fbbb074369b29c260149e3adb46116592fb0e7f"
+rev = "0caebf6f33d492d4345c8848ed9066a1289620d4"
 
 # Lake resolves direct dependencies in reverse order. Use Frontier's complete toolchain.
 [[require]]
