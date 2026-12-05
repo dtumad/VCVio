@@ -1,0 +1,124 @@
+module	n	statement	pr_beats	prw_beats	pr_error	prw_error
+VCVioTest.ProgramLogic.VCGenCoreDelegation	0	example : Pr{let b ← $ᵗ Bool}[(b || true) = true] = 1 := by	587	608		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	1	example : Pr{let b ← $ᵗ Bool; let c ← $ᵗ Bool}[(b || c || true) = true] = 1 := by	573	603		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	2	example : (1 : ℝ≥0∞) ≤ Pr{let b ← $ᵗ Bool; let c ← $ᵗ Bool}[(b || c || true) = true] := by	599	629		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	3	example (n : ℕ) : Pr{let i ← $[0..n]; let b ← $ᵗ Bool}[i.val ≤ n ∨ b = true] = 1 := by	757	796		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	4	example :	802	837		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	5	example : (4⁻¹ : ℝ≥0∞) ≤ Pr{let b ← $ᵗ Bool; let c ← $ᵗ Bool}[(b && c) = true] := by	8520	8596		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	6	example (t : spec.Domain) (p : spec.Range t → spec.Range t → Prop) (hp : ∀ u v, p u v) :	1171	1199		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	7	example {oa : OracleComp spec ι} {f : ι → OracleComp spec Bool}	136	136		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	8	example {α : Type} (oa : OracleComp spec α) (n : ℕ) (I : ℝ≥0∞) :	1199	1199		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	9	example : Pr{let b ← $ᵗ Bool; let c ← $ᵗ Bool}[(b || c || true) = true] = 1 := by	552	588		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	10	example : Pr{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by	137	147		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	11	example : Pr{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by	1066	1164	pvcgen lower: this route does not close the goal	pvcgen lower: this route does not close the goal
+VCVioTest.ProgramLogic.VCGenCoreDelegation	12	example : Pr{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by	5104	5107		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	13	example {α σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ : σ} {I : σ → ℝ≥0∞}	5104	5107		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	14	example {α σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ : σ} {I : σ → ℝ≥0∞}	1344	1345		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	15	example {β : Type} (f : Bool → ProbComp β) (q : β → Prop) :	1821	1841		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	16	example {β : Type} (f : Bool → ProbComp β) (q : β → Prop) (_hf : ∀ b, f (!b) =ᵈ f b) :	2088	2104		
+VCVioTest.ProgramLogic.VCGenCoreDelegation	17	example {β : Type} (f : Bool → ProbComp β) (q : β → Prop) (hf : ∀ b, f (!b) =ᵈ f b) :	8970	9069		
+VCVioTest.ProgramLogic.PvcgenBijection	0	example (n : ℕ) (m : BitVec n) (post : BitVec n → ℝ≥0∞) :	394	394		
+VCVioTest.ProgramLogic.PvcgenBijection	1	example (q : ℕ) [NeZero q] (a : ZMod q) (post : ZMod q → ℝ≥0∞) :	178	178		
+VCVioTest.ProgramLogic.PvcgenBijection	2	example (n : ℕ) (a : Fin (n + 1)) (post : Fin (n + 1) → ℝ≥0∞) :	563	563		
+VCVioTest.ProgramLogic.PvcgenBijection	3	example {α : Type} [Fintype α] (e : α ≃ α) (post : α → ℝ≥0∞) :	67	67		
+VCVioTest.ProgramLogic.PvcgenBijection	4	example {α : Type} [Fintype α] (f : α → α) (hf : Function.Bijective f) (post : α → ℝ≥0∞) :	50	50		
+VCVioTest.ProgramLogic.PvcgenBijection	5	example {α : Type} (e : α ≃ α) (post : α → ℝ≥0∞) :	53	53		
+VCVioTest.ProgramLogic.PvcgenBijection	6	example {α : Type} [Fintype α] (f : α → α) (post : α → ℝ≥0∞) :	271	271		
+VCVioTest.ProgramLogic.PvcgenBijection	7	example (n : ℕ) (m : BitVec n) (post : BitVec n → BitVec n → ℝ≥0∞) :	135	135		
+VCVioTest.ProgramLogic.PvcgenBijection	8	example (n : ℕ) (j c : Fin (n + 1)) :	1467	1569		
+VCVioTest.ProgramLogic.PvcgenBijection	9	example {α : Type} [SampleableType α] (f : α → α) (hf : Function.Bijective f) (p : α → Pro	1252	1359		
+VCVioTest.ProgramLogic.PvcgenBijection	10	example {α : Type} [SampleableType α] [Fintype α] (x₀ : α) (f g : α → Bool)	4924	3663		pvcgen compute: this route does not close the goal
+VCVioTest.ProgramLogic.PvcgenBijection	11	example {α : Type} (oa : ProbComp α) (bad p q : α → Prop) (h : ∀ x, ¬ bad x → p x → q x) :	5673	5780		
+VCVioTest.ProgramLogic.NorthStar.OneSample	0	example {α : Type} [SampleableType α] : Pr{let _ ← $ᵗ α}[True] = 1 := by	479	633		
+VCVioTest.ProgramLogic.NorthStar.OneSample	1	example : (2⁻¹ : ℝ≥0∞) ≤ Pr{let b ← $ᵗ Bool}[b = true] := by	1454	1487		
+VCVioTest.ProgramLogic.NorthStar.OneSample	2	example {α : Type} (oa : ProbComp α) : Pr{let _ ← oa}[True] = 1 := by	730	764		
+VCVioTest.ProgramLogic.NorthStar.OneSample	3	example {α : Type} [SampleableType α] [Fintype α] (a : α) :	1336	1436		
+VCVioTest.ProgramLogic.NorthStar.OneSample	4	example : Pr{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by	1193	1293		
+VCVioTest.ProgramLogic.NorthStar.OneSample	5	example : Pr{let b ← $ᵗ Bool}[b = true] ≤ 2⁻¹ := by	1195	1293		
+VCVioTest.ProgramLogic.NorthStar.OneSample	6	example (n : ℕ) (j : Fin (n + 1)) : Pr{let i ← $[0..n]}[i = j] = ((n + 1 : ℕ) : ℝ≥0∞)⁻¹ :=	1273	1376		
+VCVioTest.ProgramLogic.NorthStar.OneSample	7	example {ι : Type} {spec : OracleSpec ι} [spec.UniformAnswerMeasure] (t : ι)	2053	2161		
+VCVioTest.ProgramLogic.NorthStar.OneSample	8	example {α : Type} [SampleableType α] [Fintype α] [DecidableEq α] (a : α) :	1377	4857		unsolved goals α : Type inst✝² : SampleableType α inst✝¹ : Fintype α inst✝ : DecidableEq α a : α ⊢ (∑ a_1, if a_1 = a then 0 else 1) / ↑(Fintype.card α) = 1 - (↑(Fintype.card α))⁻¹
+VCVioTest.ProgramLogic.NorthStar.OneSample	9	example (n : ℕ) (m c : BitVec n) :	1623	1724		
+VCVioTest.ProgramLogic.NorthStar.OneSample	10	example (n : ℕ) (m : BitVec n) :	6020	6019		
+VCVioTest.ProgramLogic.NorthStar.Expectation	0	example (oa : ProbComp α) (c : ℝ≥0∞) : wp⟦oa⟧ (fun _ => c) = c := by	838	838		
+VCVioTest.ProgramLogic.NorthStar.Expectation	1	example (oa : ProbComp α) (f g : α → ℝ≥0∞) :	870	870		
+VCVioTest.ProgramLogic.NorthStar.Expectation	2	example (oa : ProbComp α) (f : α → ℝ≥0∞) (c : ℝ≥0∞) :	871	871		
+VCVioTest.ProgramLogic.NorthStar.Expectation	3	example (oa : ProbComp α) (ob : ProbComp β) (p : α → Prop) (q : β → Prop) :	1101	1216		
+VCVioTest.ProgramLogic.NorthStar.Expectation	4	example (oa : ProbComp α) (ob : ProbComp β) (r : α → β → Prop) :	1092	1115		
+VCVioTest.ProgramLogic.NorthStar.Expectation	5	example (oa : ProbComp α) (ob : ProbComp β) (p : α → Prop) :	984	1086		
+VCVioTest.ProgramLogic.NorthStar.Expectation	6	example (oa : ProbComp α) (p q : α → Prop) (h : ∀ x, p x → q x) :	7410	7711		
+VCVioTest.ProgramLogic.NorthStar.Expectation	7	example (oa : ProbComp α) (p q : α → Prop) :	4117	4222		
+VCVioTest.ProgramLogic.NorthStar.Expectation	8	example (oa : ProbComp α) (p : α → Prop) :	100	3964		unsolved goals α β : Type oa : ProbComp α p : α → Prop ⊢ Std.WP.wp oa (fun a ↦ if p a then 0 else 1) PUnit.unit = 1 - Std.WP.wp oa (fun a ↦ if p a then 1 else 0) PUnit.unit
+VCVioTest.ProgramLogic.NorthStar.Expectation	9	example (oa : ProbComp α) (f : α → ProbComp β) (q : β → Prop) (ε : ℝ≥0∞)	4506	4664		
+VCVioTest.ProgramLogic.NorthStar.Expectation	10	example (oa ob : ProbComp α) (q : α → Prop) :	2184	2290		
+VCVioTest.ProgramLogic.NorthStar.Structure	0	example (a : ℕ) : Pr{let x ← (pure a : ProbComp ℕ)}[x = a] = 1 := by	565	585		
+VCVioTest.ProgramLogic.NorthStar.Structure	1	example :	662	683		
+VCVioTest.ProgramLogic.NorthStar.Structure	2	example : Pr{let x ← ((· + 1) <$> (pure 2 : ProbComp ℕ))}[x = 3] = 1 := by	663	684		
+VCVioTest.ProgramLogic.NorthStar.Structure	3	example (c : Bool) : Pr{let x ← (if c then pure 1 else pure 2 : ProbComp ℕ)}[0 < x] = 1 :=	1006	1029		
+VCVioTest.ProgramLogic.NorthStar.Structure	4	example (o : Option ℕ) :	1184	1208		
+VCVioTest.ProgramLogic.NorthStar.Structure	5	example : Pr{let x ← (do let k := 3; pure (k + 1) : ProbComp ℕ)}[x = 4] = 1 := by	604	622		
+VCVioTest.ProgramLogic.NorthStar.Structure	6	example (n : ℕ) : Pr{let xs ← ($ᵗ Bool).replicate n}[xs.length = n] = 1 := by	905	926		
+VCVioTest.ProgramLogic.NorthStar.Structure	7	example (xs : List ℕ) :	6901	6956		
+VCVioTest.ProgramLogic.NorthStar.Structure	8	example :	1186	1210		
+VCVioTest.ProgramLogic.NorthStar.Structure	9	example :	1776	1470		
+VCVioTest.ProgramLogic.NorthStar.Structure	10	example (s₀ : ℕ) :	932	959		
+VCVioTest.ProgramLogic.NorthStar.Structure	11	example (s₀ : ℕ) :	1191	1219		
+VCVioTest.ProgramLogic.NorthStar.Structure	12	example (r : ℕ) :	842	868		
+VCVioTest.ProgramLogic.NorthStar.Structure	13	example :	3280	3295		
+VCVioTest.ProgramLogic.NorthStar.Structure	14	/-- A `for` loop over `StateT` that adds `2 * x` or nothing keeps its state even. -/	9199	9241		
+VCVioTest.ProgramLogic.NorthStar.Calculation	0	example {α : Type} [SampleableType α] [Fintype α] :	3203	3223		
+VCVioTest.ProgramLogic.NorthStar.Calculation	1	example {α : Type} [SampleableType α] [Fintype α] {q : ℕ} (adv : ProbComp (Fin q → α)) :	13026	13040		Type mismatch: After simplification, term   prEvent_bind_le_of_forall_le adv (fun g ↦ (fun s ↦ ∃ i, g i = s) <$> ($ᵗ α)) id fun g ↦     Eq.mpr       (id         (congrFun' (congrArg LE.le (congrArg pr
+VCVioTest.ProgramLogic.NorthStar.Calculation	2	example {ι : Type} [Inhabited ι] {spec : OracleSpec.{0, 0} ι} [spec.UniformAnswerMeasure]	16867	17080		Type mismatch   prEvent_logCollision_le_birthday_total oa q hq hrange has type   Pr{let z ← (simulateQ loggingOracle oa).run}[LogHasCollision z.2] ≤     ↑q ^ 2 / (2 * ↑(Fintype.card (spec.Range defaul
+VCVioTest.ProgramLogic.NorthStar.Calculation	3	/-- All `n` tries fail with probability `2⁻¹ ^ n`. -/	9466	8899		Tactic `rewrite` failed: Did not find an occurrence of the pattern   Pr{let x ← ?mx >>= ?f}[?p x] in the target expression   prWP       ((fun b ↦ b = false) <$> do         let b ← $ᵗ Bool         if b
+VCVioTest.ProgramLogic.NorthStar.Calculation	4	/-- The loop makes at most two flips on average. -/	9042	9044		
+VCVioTest.ProgramLogic.NorthStar.StatefulOracle	0	example {D R : Type} [DecidableEq D] [SampleableType R] (d : D) :	2573	2610		
+VCVioTest.ProgramLogic.NorthStar.StatefulOracle	1	example {D R : Type} [DecidableEq D] [SampleableType R] (d d' : D) :	51281	52130		
+VCVioTest.ProgramLogic.NorthStar.StatefulOracle	2	example {D R : Type} [DecidableEq D] [SampleableType R] (d : D) (u : R)	2775	2784		
+VCVioTest.ProgramLogic.NorthStar.StatefulOracle	3	example {ι : Type} {spec : OracleSpec ι} [spec.AnswerMeasure] {α : Type}	4070	4169		
+VCVioTest.ProgramLogic.NorthStar.StatefulOracle	4	/-- Caching a single query from the empty cache leaves its distribution unchanged. -/	7630	8060		
+VCVioTest.ProgramLogic.NorthStar.StatefulOracle	5	example {D R : Type} [DecidableEq D] [Finite D] [SampleableType R] [SampleableType (D → R)	8232	8608		Type mismatch: After simplification, term   EvalDistEq.prEvent_eq (EvalDistEq.of_evalDist_eq (evalDist_simulateQ_randomOracle_run'_empty_eq_uniformTable oa)) p  has type   Pr{let x ← (simulateQ random
+VCVioTest.ProgramLogic.NorthStar.StatefulOracle	6	example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type} (oa : OracleComp spec 	2462	2462		
+VCVioTest.ProgramLogic.NorthStar.GameHop	0	/-- Identical until bad: two games on the same draw that differ only at `x₀` differ by at 	5294	6786		unsolved goals α : Type inst✝¹ : SampleableType α inst✝ : Fintype α x₀ : α f g : α → Bool h : ∀ (x : α), ¬x = x₀ → f x = g x ⊢ ↑{x | f x = true}.card / ↑(Fintype.card α) ≤ ↑{x | g x = true}.card / ↑(F
+VCVioTest.ProgramLogic.NorthStar.GameHop	1	/-- A subcomputation equal in distribution may replace another. -/	2059	2076		
+VCVioTest.ProgramLogic.NorthStar.GameHop	2	/-- Re-randomizing a uniform key through `k ↦ m ^^^ k` changes no event. -/	1919	1936		
+VCVioTest.ProgramLogic.NorthStar.GameHop	3	/-- One hybrid step at a time: replacing two independent components by ones equal in	2483	2508		
+Examples.ProgramLogic.UnaryProbability	0	example {oa : OracleComp spec α} {p : α → Prop} [DecidablePred p]	1399	1328		
+Examples.ProgramLogic.UnaryProbability	1	example {oa : OracleComp spec α} {p : α → Prop} [DecidablePred p]	1405	1333		
+Examples.ProgramLogic.UnaryProbability	2	example {oa : OracleComp spec Bool}	1533	1457		
+Examples.ProgramLogic.UnaryProbability	3	example {mx : OracleComp spec α} {my : OracleComp spec β}	441	723		vcstep: expected a `Triple`, raw `wp`, or probability goal; got:   prWP       ((fun x ↦ x = z) <$> do         let a ← mx         let b ← my         f a b) =     prWP       ((fun x ↦ x = z) <$> do     
+Examples.ProgramLogic.UnaryProbability	4	example {mx : OracleComp spec α} {f g : α → OracleComp spec β} {y : β}	179	484		vcstep rw congr: expected a probability-equality goal with a shared outer bind, leaving the bound variable and a support hypothesis. Goal:   prWP (mx >>= fun x ↦ f x >>= pure ∘ fun x ↦ x = y) = prWP (
+Examples.ProgramLogic.UnaryProbability	5	example {mx : OracleComp spec α} {f g : α → OracleComp spec β} {q : β → Prop}	151	298		vcstep rw congr': expected a probability-equality goal with a shared outer bind, leaving only the bound variable. Goal:   prWP (mx >>= fun x ↦ f x >>= pure ∘ q) = prWP (mx >>= fun x ↦ g x >>= pure ∘ q
+Examples.ProgramLogic.UnaryProbability	6	example {mx : OracleComp spec α} {f g : α → OracleComp spec β} {q : β → Prop}	4867	656		vcstep rw congr': expected a probability-equality goal with a shared outer bind, leaving only the bound variable. Goal:   prWP (q <$> (mx >>= f)) = prWP (q <$> (mx >>= g))
+Examples.ProgramLogic.UnaryProbability	7	example {mx : OracleComp spec α} {f g : α → OracleComp spec β} {q : β → Prop}	4867	656		vcstep: expected a `Triple`, raw `wp`, or probability goal; got:   prWP (q <$> (mx >>= f)) = prWP (q <$> (mx >>= g))
+Examples.ProgramLogic.UnaryProbability	8	example {mx : OracleComp spec α} {my : OracleComp spec β}	271	345		vcstep rw congr': expected a probability-equality goal with a shared outer bind, leaving only the bound variable. Goal:   prWP       (q <$> do         let x ← mx         let y ← my         f x y) =   
+Examples.ProgramLogic.UnaryProbability	9	example : 𝟙⟦(True : Prop)⟧ * 𝟙⟦(True : Prop)⟧ = (1 : ℝ≥0∞) := by	240	240		
+Examples.ProgramLogic.UnaryProbability	10	example {oa : OracleComp spec α} {p : α → Prop} [DecidablePred p] {r : ℝ≥0∞}	158	4488		vcstep: expected a `Triple`, raw `wp`, or probability goal; got:   r ≤ prWP (p <$> oa)
+Examples.ProgramLogic.UnaryProbability	11	example {oa : OracleComp spec α} [DecidableEq α] {x : α} {r : ℝ≥0∞}	205	4511		vcstep: expected a `Triple`, raw `wp`, or probability goal; got:   prWP ((fun y ↦ y = x) <$> oa) ≥ r
+Examples.ProgramLogic.UnaryProbability	12	example (c : Prop) [Decidable c] (oa ob : OracleComp spec α)	276	758		vcstep: currently in raw `wp` continuation mode, but no matching rule applied to:    oa Try `vcstep?`, `vcstep`, or manual rewriting. Registered `@[vcspec]` candidates: `OracleComp.ProgramLogic.Tactic
+Examples.ProgramLogic.UnaryProbability	13	example (c : Prop) [Decidable c] (oa : c → OracleComp spec α)	167	144		`simp` made no progress
+Examples.ProgramLogic.UnaryProbability	14	example (oa : OracleComp spec α) (p : α → Prop) [DecidablePred p] :	91	98		unsolved goals ι : Type u spec : OracleSpec ι α β γ : Type inst✝¹ : spec.AnswerMeasure oa : OracleComp spec α p : α → Prop inst✝ : DecidablePred p ⊢ prWP (p <$> oa) = wp oa fun x ↦ 𝟙⟦p x⟧
+Examples.ProgramLogic.UnaryProbability	15	example (oa : OracleComp spec α) [DecidableEq α] (x : α) :	104	97		unsolved goals ι : Type u spec : OracleSpec ι α β γ : Type inst✝¹ : spec.AnswerMeasure oa : OracleComp spec α inst✝ : DecidableEq α x : α ⊢ prWP ((fun y ↦ y = x) <$> oa) = wp oa fun y ↦ 𝟙⟦y = x⟧
+Examples.ProgramLogic.UnaryProbability	16	example (c : Prop) [Decidable c] (oa ob : OracleComp spec α)	104	97		
+Examples.ProgramLogic.UnaryProbability	17	example (oa : OracleComp spec α) (f : α → OracleComp spec Bool)	1521	1629		Application type mismatch: The argument   h x hx has type   prWP ((fun y ↦ y = true) <$> f x) = 1 but is expected to have type   Pr{let x ← f x}[x = true] = 1 in the application   triple_prEvent_eq_on
+Examples.ProgramLogic.Probability	0	example {mx : OracleComp spec α} {f g : α → OracleComp spec β} {q : β → Prop}	4045	1226		vcstep: expected a `Triple`, raw `wp`, or probability goal; got:   prWP (q <$> (mx >>= f)) = prWP (q <$> (mx >>= g))
+Examples.ProgramLogic.Probability	1	example {mx : OracleComp spec α} {my : OracleComp spec β}	243	223		vcstep rw: expected a probability-equality goal where one top-level bind-swap rewrite applies. Goal:   prWP (mx >>= fun x ↦ my >>= fun x_1 ↦ f x x_1 >>= pure ∘ fun x ↦ x = y) =     prWP (my >>= fun x 
+Examples.ProgramLogic.Probability	2	example {mx : OracleComp spec α} {my : OracleComp spec β}	354	591		vcstep rw under 1: expected a probability-equality goal where one bind-swap rewrite applies under 1 shared bind prefix(es). Goal:   prWP (mx >>= fun x ↦ my >>= fun x_1 ↦ mz >>= fun x_2 ↦ f x x_1 x_2 >
+Examples.ProgramLogic.Probability	3	example {mw : OracleComp spec α} {mx : OracleComp spec β}	516	885		vcstep rw under 2: expected a probability-equality goal where one bind-swap rewrite applies under 2 shared bind prefix(es). Goal:   prWP (mw >>= fun x ↦ mx >>= fun x_1 ↦ my >>= fun x_2 ↦ mz >>= fun x_
+Examples.ProgramLogic.Probability	4	example {mw : OracleComp spec α} {mx : OracleComp spec β}	6698	853		vcstep: expected a `Triple`, raw `wp`, or probability goal; got:   prWP       (q <$> do         let w ← mw         let x ← mx         let y ← my         let z ← mz         f w x y z) =     prWP       
+Examples.ProgramLogic.Probability	5	example {mv : OracleComp spec α} {mw : OracleComp spec β}	1157	14927		vcstep rw normalize: expected a probability-equality goal where the bounded probability-equality planner can close the goal by bind-swap and congruence steps. Goal:   prWP       ((fun u ↦ u = out) <$>
+Examples.ProgramLogic.Probability	6	example {mw : OracleComp spec α} {mx : OracleComp spec β}	7472	1163		vcstep: expected a `Triple`, raw `wp`, or probability goal; got:   (prWP do       let w ← mw       let x ← mx       (fun b ↦ b = true) <$>           Prod.fst <$> do             let y ← my             
+Examples.ProgramLogic.Probability	7	example {mw : OracleComp spec α} {mx : OracleComp spec β} {my : OracleComp spec γ}	425	590		vcstep: expected a `Triple`, raw `wp`, or probability goal; got:   (prWP do       let w ← mw       let x ← mx       (fun z ↦ z = out) <$> f w x <$> my) =     prWP do       let x ← mx       let w ← mw 
+Examples.ProgramLogic.Probability	8	example {mx : OracleComp spec α} {f g : α → OracleComp spec β} {q : β → Prop}	148	295		vcstep rw congr': expected a probability-equality goal with a shared outer bind, leaving only the bound variable. Goal:   prWP (mx >>= fun x ↦ f x >>= pure ∘ q) = prWP (mx >>= fun x ↦ g x >>= pure ∘ q
+Examples.ProgramLogic.Probability	9	example {mx : OracleComp spec α} {my : OracleComp spec β}	934	1043		
+VCVioTest.ProgramLogic.EventLowering	0	example (mx : ProbComp Prop) : prEvent mx = wp mx (fun P => 𝟙⟦P⟧) :=	29	29		
+VCVioTest.ProgramLogic.EventLowering	1	example	230	745		vcstep: expected a `Triple`, raw `wp`, or probability goal; got:   (prWP do       let b ← $ᵗ Bool       (fun c ↦ (b || c) = true) <$> ($ᵗ Bool)) =     1
+VCVioTest.ProgramLogic.EventLowering	2	example (r : ℝ≥0∞)	225	388		No goals to be solved
+VCVioTest.ProgramLogic.PrAsWP	0	example (mx : ProbComp Prop) : PrW{let P ← mx}[P] = wp mx (fun P => 𝟙⟦P⟧) := rfl	49	49		
+VCVioTest.ProgramLogic.PrAsWP	1	example : PrW{let b ← $ᵗ Bool}[b = true] = wp ($ᵗ Bool) (fun b => 𝟙⟦b = true⟧) := rfl	151	151		
+VCVioTest.ProgramLogic.PrAsWP	2	example : (2⁻¹ : ℝ≥0∞) ≤ PrW{let b ← $ᵗ Bool}[b = true] := by	418	418		
+VCVioTest.ProgramLogic.PrAsWP	3	example : PrW{let b ← $ᵗ Bool; let c ← $ᵗ Bool}[b = true ∨ c = c] = 1 := by	309	309		
+VCVioTest.ProgramLogic.PrAsWP	4	example : (2⁻¹ : ℝ≥0∞) ≤ PrW{let b ← $ᵗ Bool}[b = true] := by	1392	1392		
+VCVioTest.ProgramLogic.PrAsWP	5	example : PrW{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by	1153	1153		
+VCVioTest.ProgramLogic.PrAsWP	6	example : PrW{let b ← $ᵗ Bool; let c ← $ᵗ Bool}[b = true ∨ c = c] = 1 := by	611	611		
+VCVioTest.ProgramLogic.PrAsWP	7	example (n : ℕ) (m c : BitVec n) :	1574	1574		
+VCVioTest.ProgramLogic.PrAsWP	8	example : (2⁻¹ * 2⁻¹ : ℝ≥0∞) ≤ PrW{let b ← $ᵗ Bool; let c ← $ᵗ Bool}[b = true ∧ c = true] 	4542	4542		
