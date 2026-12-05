@@ -26,7 +26,7 @@ The tactics for these logics are in `VCVio.ProgramLogic.Tactics`.
 
 Activate the notation with `open scoped OracleComp.ProgramLogic`.
 
-* `𝟙⟦P⟧`: `OracleComp.ProgramLogic.propInd P`, which is `1` if `P` holds and `0` otherwise.
+* `𝟙⟦P⟧`: `propInd P`, which is `1` if `P` holds and `0` otherwise.
 * `wp⟦c⟧ post`: `OracleComp.ProgramLogic.wp c post`, the expectation of `post` on the output of
   `c`. On its own, `wp⟦c⟧` is `fun post => wp c post`.
 * `⦃P⦄ c ⦃Q⦄`: core's quantitative Hoare triple, `P ≤ wp c Q`. This notation also needs

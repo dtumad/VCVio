@@ -32,14 +32,14 @@ private lemma hidingBad_of_counter_le
 
 lemma sum_chooseHitIndicators_le_sumCounts [Fintype S]
     (counts : S → ℕ) :
-    (∑ s : S, OracleComp.ProgramLogic.propInd (0 < counts s)) ≤
+    (∑ s : S, propInd (0 < counts s)) ≤
       (∑ s : S, counts s : ℝ≥0∞) := by
   refine Finset.sum_le_sum ?_
   intro s hs
   by_cases hpos : 0 < counts s
-  · simp only [OracleComp.ProgramLogic.propInd, ite_eq_left hpos]
+  · simp only [propInd, ite_eq_left hpos]
     exact_mod_cast hpos
-  · simp [OracleComp.ProgramLogic.propInd, hpos]
+  · simp [propInd, hpos]
 
 lemma wp_finset_sum [Finite C] [Inhabited C]
     {α : Type}
@@ -722,7 +722,7 @@ lemma sum_wp_distinguish_incrementIndicators_le_queryResidual_of_choose_count_su
       OracleComp.ProgramLogic.wp
         ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 cm)).run qchoose.2)
         (fun z : Bool × HidingCountState M S C =>
-          OracleComp.ProgramLogic.propInd (qchoose.2.2 s < z.2.2 s))) ≤
+          propInd (qchoose.2.2 s < z.2.2 s))) ≤
       (t - ∑ s : S, qchoose.2.2 s) := by
   have := Fintype.ofFinite M
   have hbound :
@@ -746,16 +746,16 @@ lemma sum_wp_distinguish_incrementIndicators_le_queryResidual_of_choose_count_su
         OracleComp.ProgramLogic.wp
           ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 cm)).run qchoose.2)
           (fun z : Bool × HidingCountState M S C =>
-            OracleComp.ProgramLogic.propInd (qchoose.2.2 s < z.2.2 s))) ≤
+            propInd (qchoose.2.2 s < z.2.2 s))) ≤
         (∑ s : S,
           OracleComp.ProgramLogic.wp
             ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 cm)).run qchoose.2)
             (fun z : Bool × HidingCountState M S C => (z.2.2 s - qchoose.2.2 s : ℝ≥0∞))) := by
     gcongr with s hs z
     by_cases hslt : qchoose.2.2 s < z.2.2 s
-    · simp only [OracleComp.ProgramLogic.propInd, ite_eq_left hslt]
+    · simp only [propInd, ite_eq_left hslt]
       exact_mod_cast (Nat.succ_le_of_lt (Nat.sub_pos_of_lt hslt))
-    · simp [OracleComp.ProgramLogic.propInd, hslt]
+    · simp [propInd, hslt]
   exact le_trans hmono hres
 
 lemma sum_wp_badIndicator_eq_wp_choose [Fintype S]
@@ -772,7 +772,7 @@ lemma sum_wp_badIndicator_eq_wp_choose [Fintype S]
               OracleComp.ProgramLogic.wp
                 ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 qch.1)).run qch.2)
                 (fun z : Bool × HidingCountState M S C =>
-                  OracleComp.ProgramLogic.propInd (2 ≤ z.2.2 s)))) := by
+                  propInd (2 ≤ z.2.2 s)))) := by
   classical
   calc
     (∑ s : S, Pr{let z ← (simulateQ (hidingImpl₁ s) (hidingOa A s)).run (∅, 0)}[hidingBad z.2])
@@ -781,7 +781,7 @@ lemma sum_wp_badIndicator_eq_wp_choose [Fintype S]
       OracleComp.ProgramLogic.wp
         ((simulateQ hidingImplCountAll (hidingOa A s)).run (∅, fun _ => 0))
         (fun z : Bool × HidingCountState M S C =>
-          OracleComp.ProgramLogic.propInd (2 ≤ z.2.2 s)) := by
+          propInd (2 ≤ z.2.2 s)) := by
         refine Finset.sum_congr rfl ?_
         intro s hs
         rw [prEvent_hidingBad_eq_countAll (M := M) (S := S) (C := C) A s,
@@ -797,11 +797,11 @@ lemma sum_wp_badIndicator_eq_wp_choose [Fintype S]
                 OracleComp.ProgramLogic.wp
                   ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 qch.1)).run qch.2)
                   (fun z : Bool × HidingCountState M S C =>
-                    OracleComp.ProgramLogic.propInd (2 ≤ z.2.2 s)))) := by
+                    propInd (2 ≤ z.2.2 s)))) := by
         simpa using
           sum_wp_hidingOa_eq_wp_choose
             (M := M) (S := S) (C := C) A
-            (fun s z => OracleComp.ProgramLogic.propInd (2 ≤ z.2.2 s))
+            (fun s z => propInd (2 ≤ z.2.2 s))
 
 lemma wp_badIndicator_le_chooseHit_add_distinguishIncrement_of_choose_support [Fintype S]
     {AUX : Type} {t : ℕ}
@@ -815,16 +815,16 @@ lemma wp_badIndicator_le_chooseHit_add_distinguishIncrement_of_choose_support [F
           OracleComp.ProgramLogic.wp
             ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 qch.1)).run qch.2)
             (fun z : Bool × HidingCountState M S C =>
-              OracleComp.ProgramLogic.propInd (2 ≤ z.2.2 s)))) ≤
+              propInd (2 ≤ z.2.2 s)))) ≤
     ∑ s : S,
-      (OracleComp.ProgramLogic.propInd (0 < qchoose.2.2 s) +
+      (propInd (0 < qchoose.2.2 s) +
         OracleComp.ProgramLogic.wp
           ((hidingImplCountAll (M := M) (S := S) (C := C) (qchoose.1.1, s)).run qchoose.2)
           (fun qch : C × HidingCountState M S C =>
             OracleComp.ProgramLogic.wp
               ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 qch.1)).run qch.2)
               (fun z : Bool × HidingCountState M S C =>
-                OracleComp.ProgramLogic.propInd (qch.2.2 s < z.2.2 s)))) := by
+                propInd (qch.2.2 s < z.2.2 s)))) := by
   refine Finset.sum_le_sum fun s _ ↦ ?_
   apply OracleComp.ProgramLogic.wp_le_const_add_of_support
   intro qch hqch
@@ -845,16 +845,16 @@ lemma wp_badIndicator_le_chooseHit_add_freshDistinguishIncrement_of_choose_suppo
           OracleComp.ProgramLogic.wp
             ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 qch.1)).run qch.2)
             (fun z : Bool × HidingCountState M S C =>
-              OracleComp.ProgramLogic.propInd (2 ≤ z.2.2 s)))) ≤
+              propInd (2 ≤ z.2.2 s)))) ≤
     ∑ s : S,
-      (OracleComp.ProgramLogic.propInd (0 < qchoose.2.2 s) +
+      (propInd (0 < qchoose.2.2 s) +
         OracleComp.ProgramLogic.wp
           ((hidingImplCountAll (M := M) (S := S) (C := C) (qchoose.1.1, s)).run qchoose.2)
           (fun qch : C × HidingCountState M S C =>
             OracleComp.ProgramLogic.wp
               ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 qch.1)).run qch.2)
               (fun z : Bool × HidingCountState M S C =>
-                OracleComp.ProgramLogic.propInd
+                propInd
                   (qchoose.2.2 s = 0 ∧ qch.2.2 s < z.2.2 s)))) := by
   refine Finset.sum_le_sum fun s _ ↦ ?_
   apply OracleComp.ProgramLogic.wp_le_const_add_of_support
@@ -876,10 +876,10 @@ lemma sum_wp_freshDistinguishIncrement_eq_query [Fintype S]
           OracleComp.ProgramLogic.wp
             ((simulateQ hidingImplCountAll (A.distinguish qchoose.1.2 qch.1)).run qch.2)
             (fun z : Bool × HidingCountState M S C =>
-              OracleComp.ProgramLogic.propInd
+              propInd
                 (qchoose.2.2 s = 0 ∧ qch.2.2 s < z.2.2 s)))) =
       ∑ s : S,
-        OracleComp.ProgramLogic.propInd (qchoose.2.2 s = 0) *
+        propInd (qchoose.2.2 s = 0) *
           OracleComp.ProgramLogic.wp
             ((CMOracle M S C).query (qchoose.1.1, s) :
               OracleComp (CMOracle M S C) C)
@@ -889,7 +889,7 @@ lemma sum_wp_freshDistinguishIncrement_eq_query [Fintype S]
                   (qchoose.2.1.cacheQuery (qchoose.1.1, s) cm,
                     Function.update qchoose.2.2 s 1))
                 (fun z : Bool × HidingCountState M S C =>
-                  OracleComp.ProgramLogic.propInd (1 < z.2.2 s))) := by
+                  propInd (1 < z.2.2 s))) := by
   refine Finset.sum_congr rfl ?_
   intro s hs
   exact wp_freshDistinguishIncrement_eq

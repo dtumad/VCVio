@@ -1115,12 +1115,12 @@ def tryLowerProbGoal : TacticM Bool := do
     if ← tryProbEqGoal then return true
   if ← tryEvalTacticSyntax (← `(tactic|
       rw [← OracleComp.ProgramLogic.triple_propInd_iff_prEvent_eq_one];
-      simp only [OracleComp.ProgramLogic.propInd_true])) then
+      simp only [propInd_true])) then
     return true
   if ← tryEvalTacticSyntax (← `(tactic|
       rw [eq_comm (a := 1),
           ← OracleComp.ProgramLogic.triple_propInd_iff_prEvent_eq_one];
-      simp only [OracleComp.ProgramLogic.propInd_true])) then
+      simp only [propInd_true])) then
     return true
   if ← tryEvalTacticSyntax (← `(tactic|
       rw [← OracleComp.ProgramLogic.triple_propInd_iff_le_prEvent])) then
@@ -1131,12 +1131,12 @@ def tryLowerProbGoal : TacticM Bool := do
   -- An event over several draws is the probability of a proposition-valued computation.
   if ← tryEvalTacticSyntax (← `(tactic|
       rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_prEvent_eq_one];
-      simp only [OracleComp.ProgramLogic.propInd_true])) then
+      simp only [propInd_true])) then
     return true
   if ← tryEvalTacticSyntax (← `(tactic|
       rw [eq_comm (a := 1),
           ← OracleComp.ProgramLogic.triple_propInd_self_iff_prEvent_eq_one];
-      simp only [OracleComp.ProgramLogic.propInd_true])) then
+      simp only [propInd_true])) then
     return true
   if ← tryEvalTacticSyntax (← `(tactic|
       rw [← OracleComp.ProgramLogic.triple_propInd_self_iff_le_prEvent])) then

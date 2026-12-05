@@ -22,11 +22,12 @@ and do not add `set_option autoImplicit false` in individual files.
 On `OracleComp spec`, `𝒟[mx]` is the successful-output measure of `PFunctor.FreeM.denote`, the
 recursive fold that composes the answer measures chosen by `[OracleSpec.AnswerMeasure spec]` with
 `Measure.bind`; `PFunctor.FreeM.evalDist_eq_denote` states the identity, which holds by `rfl`.
-`Pr{…}[…]` is `prEvent`, the mass `𝒟[…]` puts on `True` (`prEvent_def`). `support` is PolyFun's
+`Pr{…}[…]` is `prEvent`, the expectation of the indicator of `True`, which is the mass `𝒟[…]`
+puts on `True` (`prEvent_def`). `support` is PolyFun's
 structural `MonadAttach.support` and needs no measure; `PFunctor.FreeM.support_eq_liftM_univ`
 identifies it with the fold of the every-answer-possible handler into `SetM`.
 
-Those definitional identities are an implementation detail of `VCVio/EvalDist/**` and `VCVio/OracleComp/**`. A proof there may close by `rfl` across `evalDist`/`denote`/`prEvent`/`support`; everywhere else (`CryptoFoundations/`, `Examples/`, `LatticeCrypto/`, `HashSig/`, the tests) cross the boundary through the public equation lemmas (`PFunctor.FreeM.evalDist_eq_denote`, `prEvent_def`, `PFunctor.FreeM.support_eq_liftM_univ`), so the semantics can be re-implemented without touching downstream proofs. Existing downstream `rfl` uses are grandfathered, not a precedent. See *Public definitions and definitional equality* in [`module-system.md`](module-system.md).
+Those definitional identities are an implementation detail of `VCVio/EvalDist/**` and `VCVio/OracleComp/**`. A proof there may close by `rfl` across `evalDist`/`denote`/`support`, though not across `prEvent`, whose body PolyFun does not expose; everywhere else (`CryptoFoundations/`, `Examples/`, `LatticeCrypto/`, `HashSig/`, the tests) cross the boundary through the public equation lemmas (`PFunctor.FreeM.evalDist_eq_denote`, `prEvent_def`, `PFunctor.FreeM.support_eq_liftM_univ`), so the semantics can be re-implemented without touching downstream proofs. Existing downstream `rfl` uses are grandfathered, not a precedent. See *Public definitions and definitional equality* in [`module-system.md`](module-system.md).
 
 ### 4. `++ₒ` is dead — use `+`
 

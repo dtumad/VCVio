@@ -355,7 +355,7 @@ theorem perfectHVZK_iff_hvzk_zero [LawfulMonad m] [LawfulEvalDistSemantics m]
 
 end transcript
 
-variable [EvalDistSemantics m]
+variable [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]
 
 /-- The simulator's commitment marginal has predictability at most `β`: no single
 commitment value is output with probability exceeding `β`. Equivalently, the commitment

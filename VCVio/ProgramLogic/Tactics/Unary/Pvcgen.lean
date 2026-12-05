@@ -139,7 +139,7 @@ def compute : TacticM (TSyntax `tactic) := `(tactic| (
     OracleComp.ProgramLogic.wp_HasQuery_query, OracleComp.ProgramLogic.wp_liftM_query,
     OracleComp.ProgramLogic.wp_monadLift_query, OracleComp.ProgramLogic.wp_simulateQ_eq,
     OracleComp.ProgramLogic.wp_simulateQ_run'_eq, OracleComp.ProgramLogic.wp_liftComp,
-    Function.comp_def, OracleComp.ProgramLogic.propInd_and, OracleComp.ProgramLogic.wp_add,
+    Function.comp_def, propInd_and, OracleComp.ProgramLogic.wp_add,
     OracleComp.ProgramLogic.wp_mul_const, OracleComp.ProgramLogic.wp_const_mul,
     OracleComp.ProgramLogic.wp_const] at *))
 
@@ -154,7 +154,7 @@ def compare : TacticM (TSyntax `tactic) := `(tactic| (
 /-- Indicators compared pointwise, by cases on each event. -/
 def cases : TacticM (TSyntax `tactic) := `(tactic| (
   classical
-  simp only [OracleComp.ProgramLogic.propInd_eq_ite] at *
+  simp only [propInd_eq_ite] at *
   first | (split_ifs <;> simp_all) | simp_all))
 
 /-- Queries and simulations in their normal form, for the default simp set. -/
@@ -170,11 +170,11 @@ def finish : TacticM (TSyntax `tactic) := `(tactic| (
   all_goals try simp only [Lean.Order.rel_eq_le] at *
   all_goals try (rw [OracleComp.ProgramLogic.wp_bind_bind_swap]; done)
   all_goals try (classical
-    simp [OracleComp.ProgramLogic.propInd_eq_ite, tsum_bool, Nat.card_eq_fintype_card,
+    simp [propInd_eq_ite, tsum_bool, Nat.card_eq_fintype_card,
       Finset.filter_eq', tsum_fintype, Finset.sum_ite_eq, Finset.sum_ite_eq', pow_succ,
       one_div, Fin.is_le, add_comm, ↓reindexSum, ↓reindexTsum]; done)
   all_goals try (classical
-    simp_all [OracleComp.ProgramLogic.propInd_eq_ite, tsum_bool, Nat.card_eq_fintype_card,
+    simp_all [propInd_eq_ite, tsum_bool, Nat.card_eq_fintype_card,
       Finset.filter_eq', tsum_fintype, Finset.sum_ite_eq, Finset.sum_ite_eq', pow_succ,
       one_div, Fin.is_le, ↓reindexSum, ↓reindexTsum])
   all_goals try (simp_all [ENNReal.div_self, ENNReal.mul_inv_cancel]; done)))

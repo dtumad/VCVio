@@ -853,7 +853,8 @@ variable [Monad m] [EvalDistSemantics m] {ω : Type}
 
 /-- An event depending only on cost can observe either the cost marginal or the joint run.
 No measurable space on the discarded outputs is required. -/
-lemma prEvent_costs [LawfulMonad m] (oa : AddWriterT ω m α) (p : ω → Prop) :
+lemma prEvent_costs [LawfulMonad m] [LawfulEvalDistSemantics m] (oa : AddWriterT ω m α)
+    (p : ω → Prop) :
     Pr{let c ← oa.costs}[p c] = Pr{let z ← oa.run}[p (Multiplicative.toAdd z.2)] := by
   simp only [costs_def, prEvent_map]
 

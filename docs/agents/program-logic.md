@@ -833,8 +833,9 @@ and core `vcgen`.
 #### How `pvcgen` divides work with core `vcgen`
 
 Core `Std.WP` is the only unary program logic: VCVio defines readings of `OracleComp` on top of
-it and no parallel WP class. `Pr{…}[…]` denotes `prEvent` of the output measure, not a weakest
-precondition, and the tactics reach triples from probability goals through the bridge lemmas
+it and no parallel WP class. `Pr{…}[…]` denotes PolyFun's `prEvent`, the weakest precondition of
+the indicator `propInd` in the expectation reading; for oracle computations that is the lower
+reading, up to unfolding instances. The tactics reach triples from probability goals through
 `prEvent_eq_wp`, `triple_propInd_self_iff_prEvent_eq_one` and
 `triple_propInd_self_iff_le_prEvent`. Generic rules for transformers, lists and loops are core's
 or PolyFun's `@[spec]` rules; `@[vcspec]` holds only rules specific to VCVio, and no rule is

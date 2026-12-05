@@ -202,8 +202,12 @@ def elabPrEventDo (items : Array (TSyntax ``Lean.Parser.Term.doSeqItem)) (t : Te
   let ty ← whnfR (← inferType e)
   unless ty.isApp do
     throwError m!"an event expects a computation in a monad, got{indentExpr ty}"
-  let inst ← mkInstMVar (← mkAppM ``EvalDistSemantics #[ty.appFn!])
-  mkAppOptM ``prEvent #[ty.appFn!, inst, e]
+  let m := ty.appFn!
+  let instMonad ← mkInstMVar (← mkAppM ``Monad #[m])
+  let instLawful ← mkInstMVar (← mkAppOptM ``LawfulMonad #[m, instMonad])
+  let instSem ← mkInstMVar (← mkAppM ``EvalDistSemantics #[m])
+  let instLawfulSem ← mkInstMVar (← mkAppOptM ``LawfulEvalDistSemantics #[m, instMonad, instSem])
+  mkAppOptM ``prEvent #[m, instMonad, instLawful, instSem, instLawfulSem, e]
 
 elab_rules : term
   | `(prEvent% {$items*}[$t]) => elabPrEventDo items t
@@ -250,8 +254,8 @@ partial def delabPrEventDraws :
 
 /-- Display `prEvent` in the notation it elaborates from. -/
 @[delab app.prEvent]
-def delabPrEvent : Delab := whenPPOption getPPNotation <| withOverApp 3 do
-  withNaryArg 2 do
+def delabPrEvent : Delab := whenPPOption getPPNotation <| withOverApp 6 do
+  withNaryArg 5 do
     let (draws, t) ← delabPrEventDraws
     `(Pr{$draws*}[$t])
 

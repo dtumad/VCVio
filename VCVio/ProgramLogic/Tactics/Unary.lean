@@ -265,10 +265,10 @@ also rewrites `wp oa post` to the sum `∑' x, Pr{let y ← oa}[y = x] * post x`
 when every oracle has a finite answer type. It fails when no rule applies. -/
 macro (name := expNorm) "exp_norm" : tactic =>
   `(tactic| simp only [
-    OracleComp.ProgramLogic.propInd_true, OracleComp.ProgramLogic.propInd_false,
-    OracleComp.ProgramLogic.propInd_and, OracleComp.ProgramLogic.propInd_eq_ite,
-    OracleComp.ProgramLogic.propInd_not, OracleComp.ProgramLogic.propInd_le_one,
-    OracleComp.ProgramLogic.propInd,
+    propInd_true, propInd_false,
+    propInd_and, propInd_eq_ite,
+    propInd_not, propInd_le_one,
+    propInd,
     OracleComp.ProgramLogic.wp_add, OracleComp.ProgramLogic.wp_mul_const,
     OracleComp.ProgramLogic.wp_const, OracleComp.ProgramLogic.wp_eq_tsum,
     OracleComp.ProgramLogic.wp_pure, OracleComp.ProgramLogic.wp_bind,
@@ -286,6 +286,6 @@ macro (name := byHoare) "by_hoare" : tactic =>
   `(tactic|
     simp only [prEvent_ite, prEvent_dite, evalDist_ite_apply, evalDist_dite_apply,
       OracleComp.ProgramLogic.prEvent_eq_wp_propInd,
-      ← OracleComp.ProgramLogic.propInd_eq_ite])
+      ← propInd_eq_ite])
 
 end OracleComp.ProgramLogic
