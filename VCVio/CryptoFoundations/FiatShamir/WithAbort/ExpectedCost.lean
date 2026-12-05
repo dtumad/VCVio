@@ -130,7 +130,6 @@ noncomputable abbrev signAttemptAbortProbability
   𝒟[signAttemptAborts ids M runtime pk sk msg] {True}
 
 /-- Single-attempt abort probability is the final event that the attempt returns no response. -/
-@[simp]
 lemma signAttemptAbortProbability_eq_prEvent [LawfulMonad m]
     (runtime : QueryImpl (M × Commit →ₒ Chal) m) (pk : Stmt) (sk : Wit) (msg : M) :
     signAttemptAbortProbability ids M runtime pk sk msg = Pr{
