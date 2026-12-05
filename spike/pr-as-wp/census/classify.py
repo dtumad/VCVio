@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 import json, re, sys
 from collections import Counter, defaultdict
-WP = re.compile(r"\bwp\b|wp⟦|\bTriple\b|⦃|Std\.WP|𝟙⟦|propInd|\bwpFold\b")
+WP = re.compile(r"\bwp\b|wp⟦|\bTriple\b|Std\.WP|𝟙⟦|propInd|\bwpFold\b")
 MEAS = re.compile(r"𝒟\[|\bevalDist\b|∫⁻|lintegral|\.toMeasure|\bMeasure\b|\bdefect\b")
 STRUCT = re.compile(r"_(bind|map|pure|seq|seqLeft|seqRight|ite|dite|congr|mono|comp|const|true|"
                     r"false|not|and|or|eq_one|eq_zero|le_one|pos|ne_zero|liftM|lift|monadLift|"
