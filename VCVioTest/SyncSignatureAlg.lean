@@ -260,10 +260,11 @@ theorem not_firstEpochOnly_complete_zero :
   let b₂ ← $ᵗ Bool
   return if b₁ && b₂ then none else some false
 
-/-- Signing negates the attempt's value. Verification accepts only the signature `true`. -/
+/-- Signing discards a fresh bit and negates the attempt's value.
+Verification accepts only `true`. -/
 @[expose] def coinSigner : SyncSignatureAlg ProbComp Unit Unit Unit Bool (Fin 1) where
   keygen := pure ((), ())
-  sign _ _ _ := Option.map not <$> coinAttempt
+  sign _ _ _ := ($ᵗ Bool) >>= fun _ => Option.map not <$> coinAttempt
   verify _ _ _ sig := sig
 
 /-- When the attempt returns `some`, its value is `false`, and verification accepts its negation,
@@ -276,8 +277,8 @@ theorem coinSigner_success (ep : Fin 1) (msg : Unit) :
     simp only [coinAttempt, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at ha
     obtain ⟨b₁, -, b₂, -, hb⟩ := ha
     cases b₁ <;> cases b₂ <;> simp_all [coinSigner]
-  rw [coinSigner.successMass_probComp_eq_of_sign_eq_map ((), ()) ep msg coinAttempt not rfl
-    hverify]
+  rw [coinSigner.successMass_probComp_eq_of_sign_evalDistEq_map ((), ()) ep msg coinAttempt not
+    (EvalDistEq.bind_const _ _) hverify]
   simp only [coinAttempt, map_bind, map_pure]
   have hmap : (fun b : Bool => (if b = true then none else some false : Option Bool).isNone) =
       id := by
