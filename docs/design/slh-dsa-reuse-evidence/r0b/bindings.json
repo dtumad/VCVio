@@ -67,7 +67,7 @@
     ]
   },
   "r0aProtectedFiles": {
-    "HashSigTest/SLHDSA/Refactor/Capture.lean": "d6aff600c7cfb621af71e6b9f080c7eda78c4d79d46c8ef2ac77739523e6d3d8",
+    "HashSigTest/SLHDSA/Refactor/Capture.lean": "460353599650b8e16e639639df01d279c99c169cda2305bcd23b71748fb9f0d5",
     "HashSigTest/SLHDSA/Refactor/Strength/General.lean": "5297555e6bede156d7519c391a8f74049d27ec09b16328bb9a032dff0efbc826",
     "HashSigTest/SLHDSA/Refactor/Strength/JointWork.lean": "5609dad121144c958afb64668105b23fa392a00c90612650840cc400efa60390",
     "HashSigTest/SLHDSA/Refactor/Strength/ParameterWire.lean": "8ee4ebd25679327ad32f93880c9dfbe5e48a46a38b0aeaee8011f7011fe4d3d8",
@@ -76,6 +76,7 @@
     "docs/design/slh-dsa-reuse-evidence/r0/README.md": "b7f4360e253350f79d089f0b9fb105729a6c04fb63ac2f98c3e54d8b297550a1",
     "docs/design/slh-dsa-reuse-evidence/r0/baseline.json": "755e6b68e9d9bdecbd0e31bd1447c07aa7121799cb2bbf9c03a34c57e3e1f004",
     "docs/design/slh-dsa-reuse-evidence/r0/capture-input.json": "b4c1698aef855ac2c4da4b2308ad232b309bc6b8e0fc6bb0b09a658c58114574",
+    "docs/design/slh-dsa-reuse-evidence/r0/lawful-prevent-compat.json": "e4b2d0d14a9a399a5e2969e357db5f626d22a45bbbd03cebc5275b79d2300297",
     "docs/design/slh-dsa-reuse-evidence/r0/kernel-types.json": "7fce7eb97ac9f640fcfacd5e65c61c90c513d1096e4f818664ebdbb0851521e2",
     "docs/design/slh-dsa-reuse-evidence/r0/schemas.md": "c5c8d75cdbedca325f81854b86433adfb04901201b869d6e853484ef2f4f6cd3",
     "docs/design/slh-dsa-reuse-evidence/r0/semantic-fingerprints.tsv": "70febfb9a47833ebe00b912d39395f3c25cacf707a372e9a2fc0607fda86c73f",

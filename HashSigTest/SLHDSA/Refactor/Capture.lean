@@ -301,8 +301,110 @@ def recoverProbComp (type : Expr) : Expr :=
     | .const `ProbComp [] => some (.const `ProbComp [.zero])
     | _ => none
 
-/-- Read one immutable contract from the literal type bundle. -/
-def readContract (path source : String) : CommandElabM (Json × Expr) := do
+/-! ## Lawful `prEvent` calling convention -/
+
+/-- The reviewed sites where a recorded `prEvent` application gains the arguments of its lawful
+monad and measure semantics. -/
+def lawfulPrEventCompatPath : String :=
+  "docs/design/slh-dsa-reuse-evidence/r0/lawful-prevent-compat.json"
+
+/-- The store a site names: the last two components of a bundle path, such as
+`r0/kernel-types.json`. -/
+def storeKey (path : String) : String :=
+  "/".intercalate ((path.splitOn "/").reverse.take 2).reverse
+
+/-- The subtree of an encoded expression at a path of array indices. -/
+def jsonAt? : Json → List Nat → Option Json
+  | value, [] => some value
+  | .arr items, index :: rest => do jsonAt? (← items[index]?) rest
+  | _, _ :: _ => none
+
+/-- Replace the subtree of an encoded expression at a path of array indices. -/
+def jsonSet? : Json → List Nat → Json → Option Json
+  | _, [], new => some new
+  | .arr items, index :: rest, new => do
+    let child ← items[index]?
+    return .arr (items.set! index (← jsonSet? child rest new))
+  | _, _ :: _, _ => none
+
+/-- The number of occurrences of a constant in an encoded expression, at any universe levels. -/
+partial def constOccurrences (name : Json) : Json → Nat
+  | .arr items =>
+    let here := if items.size == 3 && items[0]! == .str "const" && items[1]! == name then 1 else 0
+    items.foldl (fun count child => count + constOccurrences name child) here
+  | _ => 0
+
+/-- Whether `part` occurs as a subtree of an encoded expression. -/
+partial def occursIn (part : Json) (value : Json) : Bool :=
+  value == part || match value with
+    | .arr items => items.any (occursIn part)
+    | _ => false
+
+/-- Whether an encoded expression mentions a bound variable. -/
+partial def hasBVar : Json → Bool
+  | .arr items => (items.size == 2 && items[0]! == .str "bvar") || items.any hasBVar
+  | _ => false
+
+/-- Read the reviewed lawful `prEvent` sites. -/
+def readLawfulPrEventSites : IO (Array Json) := do
+  let bundle ← IO.ofExcept (Json.parse (← IO.FS.readFile lawfulPrEventCompatPath))
+  match bundle.getObjValAs? Nat "format", bundle.getObjValAs? String "constant" with
+  | .ok 1, .ok "prEvent" => IO.ofExcept (bundle.getObjValAs? (Array Json) "sites")
+  | _, _ => throw (IO.userError "Unknown lawful prEvent compatibility format")
+
+/-- Give the recorded `prEvent` applications of one contract the arguments of their lawful
+semantics.
+
+At each reviewed site of `store` and `contract`, the recorded application `@prEvent m inst` must
+occur exactly at its path. It becomes `@prEvent m monad lawfulMonad inst lawfulSemantics`: the
+result monad and its measure semantics stay as recorded, the monad instance must already occur in
+the recorded type, and the three inserted arguments must be closed. The last two prove the
+`Prop`-valued classes `LawfulMonad` and `LawfulEvalDistSemantics`, so their choice cannot change a
+statement. Afterwards every occurrence of `prEvent` must head a recovered application, so an
+unlisted, moved or extra occurrence fails. -/
+def recoverLawfulPrEvent (sites : Array Json) (store contract : String) (encoded : Json) :
+    Except String Json := do
+  let target := encodeName `prEvent
+  let mut recovered := encoded
+  let mut count := 0
+  for site in sites do
+    unless (← site.getObjValAs? String "store") == store &&
+        (← site.getObjValAs? String "contract") == contract do
+      continue
+    let path := (← site.getObjValAs? (Array Nat) "path").toList
+    let recorded ← site.getObjVal? "recorded"
+    let .arr #[.str "app", .arr #[.str "app", head@(.arr #[.str "const", name, _]), result],
+        inst] := recorded | throw s!"Site of {contract} does not record a two-argument application"
+    unless name == target do throw s!"Site of {contract} does not record prEvent"
+    unless jsonAt? recovered path == some recorded do
+      throw s!"Recorded prEvent application of {contract} moved or changed"
+    let monad ← site.getObjVal? "monad"
+    let lawfulMonad ← site.getObjVal? "lawfulMonad"
+    let lawfulSemantics ← site.getObjVal? "lawfulSemantics"
+    unless occursIn monad encoded do
+      throw s!"Monad instance of {contract} does not occur in its recorded type"
+    if [monad, lawfulMonad, lawfulSemantics].any hasBVar then
+      throw s!"Inserted argument of {contract} is not closed"
+    let application := [result, monad, lawfulMonad, inst, lawfulSemantics].foldl
+      (fun function argument => node "app" [function, argument]) head
+    let some updated := jsonSet? recovered path application |
+      throw s!"Site of {contract} has no subterm at its path"
+    recovered := updated
+    count := count + 1
+  unless constOccurrences target recovered == count do
+    throw s!"prEvent occurs in {contract} outside its reviewed sites"
+  return recovered
+
+/-- Check that every reviewed site of `store` names one of its contracts. -/
+def checkLawfulPrEventSites (sites : Array Json) (store : String) (contracts : Array String) :
+    Except String Unit := do
+  for site in sites do
+    let contract ← site.getObjValAs? String "contract"
+    if (← site.getObjValAs? String "store") == store && !contracts.contains contract then
+      throw s!"Lawful prEvent site names no contract of {store}: {contract}"
+
+/-- The recorded encoded type of one contract in a literal type bundle. -/
+def readEncodedContract (path source : String) : CommandElabM (Json × Json) := do
   let raw ← IO.FS.readFile path
   let bundle ← ofExcept (Json.parse raw)
   let nodes ← ofExcept (bundle.getObjValAs? (Array Json) "nodes")
@@ -313,6 +415,14 @@ def readContract (path source : String) : CommandElabM (Json × Expr) := do
   let entry := foundEntries[0]!
   let index ← ofExcept (entry.getObjValAs? Nat "typeRoot")
   let some encoded := expanded[index]? | throwError "Contract root is outside the DAG"
+  return (entry, encoded)
+
+/-- Read one immutable contract from the literal type bundle, with its reviewed lawful `prEvent`
+sites recovered. -/
+def readContract (path source : String) : CommandElabM (Json × Expr) := do
+  let (entry, encoded) ← readEncodedContract path source
+  let sites ← readLawfulPrEventSites
+  let encoded ← ofExcept (recoverLawfulPrEvent sites (storeKey path) source encoded)
   let type := recoverProbComp (← ofExcept (decodeExpr encoded))
   if type.hasLooseBVars || type.hasFVar || type.hasMVar || type.hasLevelMVar then
     throwError "The expected contract is not closed"
@@ -341,6 +451,9 @@ elab "slhdsa_r0_validate_witnesses " path:str : command => do
   let raw ← IO.FS.readFile path.getString
   let bundle ← ofExcept (Json.parse raw)
   let contracts ← ofExcept (bundle.getObjValAs? (Array Json) "contracts")
+  let sources ← ofExcept (contracts.mapM fun entry : Json =>
+    (entry.getObjValAs? String "source" : Except String String))
+  ofExcept (checkLawfulPrEventSites (← readLawfulPrEventSites) (storeKey path.getString) sources)
   let mut seen : Std.HashSet String := {}
   for entry in contracts do
     let source ← ofExcept (entry.getObjValAs? String "source")

@@ -290,6 +290,8 @@ def readGoals : CommandElabM (Array (Name × List Name × Expr)) := do
     throwError "Incomplete canonical type validation"
   let entries ← ofExcept (result.getObjValAs? (Array Json) "entries")
   unless entries.size == 42 do throwError "Expected exactly42 literal recovery types"
+  let sites ← readLawfulPrEventSites
+  let store := "f6/goal-contracts.json"
   let mut goals := #[]
   for index in [:entries.size] do
     let entry := entries[index]!
@@ -299,11 +301,14 @@ def readGoals : CommandElabM (Array (Name × List Name × Expr)) := do
     let encoded ← ofExcept (entry.getObjVal? "closedGoal")
     let type ← ofExcept (decodeExpr encoded)
     unless (← ofExcept (encodeExpr type)) == encoded do throwError "Literal type roundtrip changed"
+    let recovered ← ofExcept (recoverLawfulPrEvent sites store contract encoded)
+    let type ← ofExcept (decodeExpr recovered)
     let rawLevels ← ofExcept (entry.getObjValAs? (Array Json) "levelNames")
     let levels ← ofExcept (rawLevels.toList.mapM decodeName)
     if type.hasLooseBVars || type.hasFVar || type.hasMVar || type.hasLevelMVar then
       throwError "Recovery type is not closed"
     goals := goals.push (contract.toName, levels, recoverProbComp type)
+  ofExcept (checkLawfulPrEventSites sites store (goals.map (·.1.toString)))
   return goals
 
 end SLHDSA.Refactor.Recovery.Contracts
