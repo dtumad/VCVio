@@ -20,8 +20,10 @@ public import VCVio.OracleComp.Constructions.SampleableType.Measure
 /-!
 # Computation probability notation canaries
 
-These examples exercise the same `Pr{...}[...]` syntax with a finite computation,
-an optional computation, and a continuous oracle interpreted only by measures.
+These examples exercise the same `Pr{...}[...]` syntax with a finite computation and an optional
+computation. A continuous oracle is interpreted only by measures. Its free programs lack the bind
+law of a lawful measure semantics, which `Pr{...}[...]` needs, so their examples state the output
+measure `𝒟[...]` instead.
 -/
 
 public section
@@ -146,9 +148,9 @@ example : ¬ IsProbabilityMeasure 𝒟[(failure : OptionT (FreeM gaussSpec) Bool
 
 open VCVioTest.MeasureSemantics in
 example :
-    Pr{let x ← (FreeM.lift PUnit.unit : FreeM gaussSpec ℝ)}[x > 0] =
+    𝒟[(fun x => x > 0) <$> (FreeM.lift PUnit.unit : FreeM gaussSpec ℝ)] {True} =
       gaussianReal 0 1 {x | x > 0} := by
-  rw [prEvent_def, map_eq_bind_pure_comp, Function.comp_def,
+  rw [map_eq_bind_pure_comp, Function.comp_def,
     FreeM.evalDist_lift_bind_pure (P := gaussSpec) _ _ (by fun_prop),
     FreeM.evalDist_eq_denote (P := gaussSpec), denote_gauss_lift,
     Measure.map_apply (by fun_prop) (measurableSet_singleton True)]
@@ -165,11 +167,6 @@ example (acc B : ℝ → ENNReal) (q hinv : ENNReal) (hacc : Measurable acc)
 open VCVioTest.MeasureSemantics in
 example :
     𝒟[(pure (1 : ℝ) : OptionT (FreeM gaussSpec) ℝ)] {1} = 1 := by
-  simp
-
-open VCVioTest.MeasureSemantics in
-example :
-    Pr{let x ← (pure (1 : ℝ) : OptionT (FreeM gaussSpec) ℝ)}[x = 1] = 1 := by
   simp
 
 /-! Computations equal in distribution on an unmeasured payload have equal output measures after
