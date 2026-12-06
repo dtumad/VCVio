@@ -20,9 +20,10 @@ public import VCVio.OracleComp.Constructions.SampleableType.Measure
 /-!
 # Computation probability notation canaries
 
-These examples exercise the same `Pr{...}[...]` syntax with a finite computation and a continuous
-oracle interpreted only by measures, and the failure mass of an optional computation over that
-oracle.
+These examples exercise the same `Pr{...}[...]` syntax with a finite computation. A continuous
+oracle is interpreted only by measures. Its free programs lack the bind law of a lawful measure
+semantics, which `Pr{...}[...]` needs, so their examples state the output measure `𝒟[...]`
+instead, including the failure mass of an optional computation over that oracle.
 -/
 
 public section
@@ -78,10 +79,10 @@ example (mx : ProbComp ℝ) [MeasurableSpace (FreeM.Path mx)] :
 
 example (mx : ProbComp ℝ) : IsProbabilityMeasure (FreeM.queryCountMeasure mx) := inferInstance
 
-/-! At the continuous Gaussian oracle, optional failure has output measure zero, an event computes
-through the measure denotation to the Gaussian's mass, and the marginalized Jensen forking bound
-applies to a real-valued output. These fail if failure gains mass, if `Pr{…}` stops reaching
-`FreeM.denote`, or if the bound comes to need a discrete output. -/
+/-! At the continuous Gaussian oracle, optional failure has output measure zero, the mass of an
+event computes through the measure denotation to the Gaussian's mass, and the marginalized Jensen
+forking bound applies to a real-valued output. These fail if failure gains mass, if `𝒟[…]` stops
+reaching `FreeM.denote`, or if the bound comes to need a discrete output. -/
 
 -- The only check that a single query to the Gaussian oracle has a probability measure as its law.
 open VCVioTest.MeasureSemantics in
@@ -93,9 +94,9 @@ example : 𝒟[(failure : OptionT (FreeM gaussSpec) ℝ)] = 0 := by simp
 
 open VCVioTest.MeasureSemantics in
 example :
-    Pr{let x ← (FreeM.lift PUnit.unit : FreeM gaussSpec ℝ)}[x > 0] =
+    𝒟[(fun x => x > 0) <$> (FreeM.lift PUnit.unit : FreeM gaussSpec ℝ)] {True} =
       gaussianReal 0 1 {x | x > 0} := by
-  rw [prEvent_def, map_eq_bind_pure_comp, Function.comp_def,
+  rw [map_eq_bind_pure_comp, Function.comp_def,
     FreeM.evalDist_lift_bind_pure (P := gaussSpec) _ _ (by fun_prop),
     FreeM.evalDist_eq_denote (P := gaussSpec), denote_gauss_lift,
     Measure.map_apply (by fun_prop) (measurableSet_singleton True)]

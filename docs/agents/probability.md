@@ -354,6 +354,8 @@ measurable for every result space. Successful singleton masses need only measura
 weaker assumption. It therefore works with inherited product spaces even when they are not discrete.
 `FreeM.evalDist_lift_bind_pure` handles a measurable pure function after a single operation
 without requiring discrete answer spaces; continuous final-event proofs can use this directly.
+They state the event as a measure, `𝒟[p <$> mx] {True}`: `Pr{…}[…]` needs a lawful measure
+semantics, which free programs have only over discrete answers.
 `le_evalDist_bind_apply` transports an almost-everywhere lower bound through a lossless draw;
 its monad is generic and its event need only be measurable.
 
