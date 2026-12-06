@@ -72,5 +72,29 @@ after the unchanged decoder runs, and keeps the recorded levels of every other c
 `kernel-types.json` and `goal-contracts.json` are unchanged, and `historicalR0aWitnessSources` keeps
 the digest of `Capture.lean` without this pass.
 
+`prEvent` takes `{m} [Monad m] [LawfulMonad m] [EvalDistSemantics m] [LawfulEvalDistSemantics m]`
+before its computation, while the literal bundles apply it as `{m} [EvalDistSemantics m]`. Two
+recorded types apply it: the R0 contract
+`shakeStrongAdvantage_pure_le_securityBound_of_prEvent_optRand_le` and F6 goal 7, which records the
+same statement. `r0/lawful-prevent-compat.json` lists both sites by bundle, contract and syntax
+path, with the recorded application and the three arguments it gains. `recoverLawfulPrEvent` in
+`Capture.lean` applies the sites when the R0 witnesses and the F6 goal checks read their bundles.
+At each site the recorded application `@prEvent m inst` must occur exactly; it becomes
+`@prEvent m monad lawfulMonad inst lawfulSemantics`. The monad instance must already occur in the
+recorded type, where the event's own `<$>` uses it, and the inserted arguments must be closed.
+`LawfulMonad` and `LawfulEvalDistSemantics` are `Prop`-valued classes, so the proofs inserted for
+them cannot change a statement. Every other subterm, binder, level and name stays as recorded, and
+an occurrence of `prEvent` outside the listed sites fails. `LawfulPrEventRecovery.lean` checks that
+the loader rejects a moved site, a changed recorded instance, a monad instance absent from the
+recorded type, an open inserted argument, and an unlisted or extra occurrence.
+
+`prEvent_def` proves `prEvent mx = evalDist mx {True}`, the recorded definition of `prEvent`, so
+each recovered statement means what the recorded one did. The bundles and the semantic fingerprint
+table are unchanged; the table still records the original `prEvent`, which `check-slh-dsa-r0.py`
+compares only at the original dependency revisions. `bindings.json` pins the compatibility file
+beside the fourteen R0a files. Before this pass `Capture.lean` had SHA-256
+`d6aff600c7cfb621af71e6b9f080c7eda78c4d79d46c8ef2ac77739523e6d3d8`; `historicalR0aWitnessSources`
+keeps its digest before both passes.
+
 The R6c source map records the historical table digest. The current runtime bindings pin the
 checksum-aware evaluator table and its independent exact-rational checker.
