@@ -23,6 +23,7 @@ frozen across the reruns. It has three layers:
 | Finders | `Rewinding.isTreeFinder_thresholdFinder`, `OracleComp.isFinder_coordFinder`, `OracleComp.isFinder_blockFinder`, `OracleComp.isTreeFinder_blockTreeFinder` | [`ThresholdFinder.lean`](../../VCVio/CryptoFoundations/Rewinding/ThresholdFinder.lean), [`CoordinateFork/Finder.lean`](../../VCVio/CryptoFoundations/CoordinateFork/Finder.lean), [`CoordinateFork/BlockFinder.lean`](../../VCVio/CryptoFoundations/CoordinateFork/BlockFinder.lean), [`CoordinateFork/BlockTreeFinder.lean`](../../VCVio/CryptoFoundations/CoordinateFork/BlockTreeFinder.lean) |
 | Rounds | `Rewinding.thresholdChildren`, `Rewinding.blockChildren`, `Rewinding.thresholdChildren_eq_blockChildren` | [`ThresholdRound.lean`](../../VCVio/CryptoFoundations/Rewinding/ThresholdRound.lean), [`BlockRound.lean`](../../VCVio/CryptoFoundations/Rewinding/BlockRound.lean) |
 | Eager rounds | `Rewinding.thresholdChildren_eager`, `Rewinding.blockChildren_eager`, `Rewinding.blockChildren_eager_table`, `Rewinding.expectedCalls_blockChildren_table` | [`ThresholdEager.lean`](../../VCVio/CryptoFoundations/Rewinding/ThresholdEager.lean), [`BlockEager.lean`](../../VCVio/CryptoFoundations/Rewinding/BlockEager.lean) |
+| Trees as folds | `Rewinding.challenges`, `Rewinding.exists_vecTree_iff_wpFold_toOpSpec`, `Rewinding.exists_vecTree_of_thresholdError_lt_acceptRate` | [`SelectedTree.lean`](../../VCVio/CryptoFoundations/Rewinding/SelectedTree.lean) |
 | Bounds against reruns | `Rewinding.ResetPolicy.finder_bounds_honest` | [`FinderBridge.lean`](../../VCVio/CryptoFoundations/Rewinding/FinderBridge.lean) |
 | Transcript recovery | `Rewinding.recover`, `Rewinding.ResetPolicy.recover_bounds_honest` | [`Extraction.lean`](../../VCVio/CryptoFoundations/Rewinding/Extraction.lean) |
 | Query cost | `Rewinding.ResetPolicy.chargedAttempt`, `Rewinding.ResetPolicy.recover_bounds_honest_charged` | [`Cost.lean`](../../VCVio/CryptoFoundations/Rewinding/Cost.lean), [`Extraction.lean`](../../VCVio/CryptoFoundations/Rewinding/Extraction.lean) |
@@ -91,6 +92,23 @@ that round is what the threshold round of Attema–Cramer–Kohl runs after draw
 from the pool (`Rewinding.thresholdChildren_eq_blockChildren`). The two finders choose the centre
 differently, the block finder uniformly over the challenges and the threshold finder by index into
 a pool, and no theorem yet relates their laws.
+
+The tree, the acceptance rate and the threshold error are folds over one program,
+`Rewinding.challenges C`, which asks the challenge of each round in order
+([`SelectedTree.lean`](../../VCVio/CryptoFoundations/Rewinding/SelectedTree.lean)). With
+`1 ≤ k i` at every round, a `VecTree C k` with distinct siblings whose leaves satisfy a predicate
+exists exactly when the program has a selected tree of PolyFun's `Display.subsetsOfCard k` whose
+leaves satisfy it (`Rewinding.exists_vecTree_iff_wpFold_toOpSpec`). At a round with `k i = 0` a
+`VecTree` has no leaves and exists vacuously, which is why `IsTreeFinder` has the field `one_le`;
+a selected tree still has a node at every earlier round. `Rewinding.acceptRate f` is the weight of
+`f` under uniform challenges (`Rewinding.acceptRate_eq_wpFold_challenges`), and
+`Rewinding.thresholdError C k` is one minus the slack of the program
+(`Rewinding.thresholdError_eq_one_sub_slack`). PolyFun's finder inequality then gives the success
+bound with error `thresholdError C k` for the finder that runs once below every challenge
+(`Rewinding.acceptRate_le_thresholdError_add`). Its existence threshold gives a structured
+accepting tree whenever the acceptance rate is above the threshold error, with no finder program
+and no cost (`Rewinding.exists_vecTree_of_thresholdError_lt_acceptRate`). The success
+probability of the program `Rewinding.thresholdFinder` is not related to that fold.
 
 ## Bounds against frozen reruns
 
