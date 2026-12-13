@@ -398,17 +398,16 @@ independent draws, including lossy common draws and continuations. Its selector-
 without expanding singleton probabilities. The raw measure lemma needs only measurable selector
 fibers and no measurable space on the selector's target. Finite and weighted sum-of-squares
 inequalities derive from the same integral Cauchy–Schwarz theorem by integrating atomic measures.
-`VCVio.OracleComp.Constructions.Fork.Basic` owns the typed occurrence constructions and
-`prEvent_sq_le_observedForkPair`: arbitrary discrete answer measures suffice, with no uniformity
-assumption or measurable-space arguments on the observed outputs.
-`evalDist_map_answer_completeOccurrence` and
-`evalDist_map_secondAnswer_fork` recover the configured response measure without assigning a
-measurable space to the completion or fork record. `prEvent_answer_completeOccurrence` transports
-answer events to a fresh query. `prEvent_focusCollision_fork` identifies the exact collision
-probability with the measure of the fixed first answer; adding an output guard only decreases it.
-The `_le_of_uniform` corollary obtains inverse cardinality from the uniform measure's singleton law.
-Answer marginalization and collision equations normalize with `simp` and `grind`, without a
-decidable equality assumption on oracle names.
+`VCVio.OracleComp.Constructions.Fork.Rule` owns the fork at a stopping rule and
+`prEvent_sq_le_forkPair`: arbitrary discrete answer measures suffice, with no uniformity
+assumption, no measurable-space arguments on the observed outputs, and no hypothesis on the runs
+that end before the rule holds. `evalDist_map_head_withPath` recovers the configured answer
+measure for the first answer of a run that starts with a query, without assigning a measurable
+space to the path. `prEvent_head_eq_withPath` gives the probability that a second run repeats a
+given first answer as the mass of that answer. The replay bound is PolyFun's
+`PFunctor.FreeM.forking_bound`, whose collision term is a bound on the mass of one answer;
+`OracleSpec.AnswerMeasure.IsUniformAt.toMeasure_singleton` obtains inverse cardinality from the
+uniform measure's singleton law.
 `ToMathlib.Probability.Kernel.Quadratic` states the conditional-square bound for measurable
 kernel events on arbitrary spaces, so continuous kernel families have the same analytic API.
 

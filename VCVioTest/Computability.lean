@@ -78,7 +78,7 @@ example (p : Bool → Prop) :
 
 /-! ## Replay fork
 
-Locks `contextFork` and `contextForkCollision` on a minimal main computation, plus their
+Locks `contextFork` on a minimal main computation, plus its
 interpretation down to `ProbComp` (via `uniformSampleImpl`) and `IO` (via `runIO`). -/
 
 /-- A minimal forkable main computation: one focused oracle query. -/
@@ -94,11 +94,6 @@ def toyBudget : ℕ ⊕ Unit → ℕ
 /-- The replay fork of `toyMain` at the focused query. -/
 def toyFork : OracleComp (unifSpec + (Unit →ₒ Bool)) (Option (Bool × Bool)) :=
   contextFork toyMain toyBudget (Sum.inr ()) (fun b => if b then some 0 else none)
-
-/-- The collision branch of the replay fork on `toyMain`. -/
-def toyForkCollision : OracleComp (unifSpec + (Unit →ₒ Bool)) (Option (Fin 2)) :=
-  contextForkCollision toyMain toyBudget (Sum.inr ())
-    (fun b => if b then some 0 else none) 0
 
 /-- The replay fork interpreted into `ProbComp` by uniform sampling. -/
 def toyForkProb : ProbComp (Option (Bool × Bool)) :=

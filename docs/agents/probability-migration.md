@@ -223,7 +223,7 @@ pass `ENNReal.ofReal ζ_zk` to `HVZK`, as `FiatShamirWithAbort.euf_cma_to_nma` d
 | `VCVio.OracleComp.SimSemantics.QueryImpl.Constructions` | `VCVio.OracleComp.SimSemantics.QueryImpl.Constructions.Core` |
 | `VCVio.OracleComp.SimSemantics.StateT.Basic.Native` | `VCVio.OracleComp.SimSemantics.StateT.Basic` |
 | `VCVio.OracleComp.Coercions.Add` | `VCVio.OracleComp.Coercions.Add.Basic` |
-| `VCVio.OracleComp.Constructions.Fork` | `VCVio.OracleComp.Constructions.Fork.Basic` |
+| `VCVio.OracleComp.Constructions.Fork` | `VCVio.OracleComp.Constructions.Fork.Rule` |
 | `VCVio.CryptoFoundations.ForkMeasure` | `VCVio.CryptoFoundations.ReplayFork`, `VCVio.CryptoFoundations.SeededFork` |
 | `VCVio.CryptoFoundations.SymmEncAlg.MeasureCompatibility` | `VCVio.CryptoFoundations.SymmEncAlg` |
 | `VCVio.EvalDist.TVDist`, `VCVio.EvalDist.MeasureTVDist` | `VCVio.EvalDist.MeasureTVDist.Basic` (with `.Bind` and `.Event` for composition rules) |

@@ -475,7 +475,7 @@ public import VCVio.OracleComp.Constructions.BitVec
 public import VCVio.OracleComp.Constructions.FirstSuccess.Distance
 public import VCVio.OracleComp.Constructions.FirstSuccess.Eager
 public import VCVio.OracleComp.Constructions.FirstSuccess.Measure
-public import VCVio.OracleComp.Constructions.Fork.Basic
+public import VCVio.OracleComp.Constructions.Fork.Rule
 public import VCVio.OracleComp.Constructions.GenerateSeed
 public import VCVio.OracleComp.Constructions.RandomPermutation.Conditioning
 public import VCVio.OracleComp.Constructions.Replicate

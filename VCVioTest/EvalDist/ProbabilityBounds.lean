@@ -5,7 +5,7 @@ Authors: Devon Tuma
 -/
 
 module
-public import VCVio.OracleComp.Constructions.Fork.Basic
+public import VCVio.OracleComp.Constructions.Fork.Rule
 public import ToMathlib.Probability.Kernel.Quadratic
 
 /-!
@@ -13,9 +13,9 @@ public import ToMathlib.Probability.Kernel.Quadratic
 
 These checks run without a discrete probability backend. At an abstract monad in any universe
 they check the conditional-square and selector-partition bounds, and that event maps and
-independent conjunctions normalize with `simp` and `grind`. Occurrence answer marginals and
-collision bounds infer their mass properties and need no measurable structures on completion
-records or main outputs.
+independent conjunctions normalize with `simp` and `grind`. The answer at the start of a run has
+the query's answer measure, and the forking inequality holds at every stopping rule; neither
+needs a measurable structure on paths or main outputs.
 -/
 
 public section
@@ -97,65 +97,35 @@ example {α β : Type} [MeasurableSpace α] [MeasurableSpace β]
     ((κ ∘ₘ μ) s) ^ 2 ≤ ((κ ×ₖ κ) ∘ₘ μ) (s ×ˢ s) :=
   Kernel.comp_apply_sq_le_prod_comp_apply κ μ hs
 
--- At any spec with an `AnswerMeasure`, `simp` and `grind` identify the answer marginal of a
--- completed occurrence or of a fork with the query's answer measure, and the marginal's
--- probability mass is inferred. This fails if those `simp ↓` or `grind norm` rules, or that
--- instance, are lost. The guarded collision bound is the only check that
--- `prEvent_focusCollision_fork_le` needs no measurable space on answers.
+-- At any spec with an `AnswerMeasure`, the first answer of a run of a computation that starts
+-- with `query i` has the query's answer measure, and a second run repeats a given first answer
+-- with the mass of that answer. The forking inequality holds at every stopping rule, with no
+-- hypothesis on the runs that end before the rule holds.
 section fork
 
-variable {ι : Type} {spec : OracleSpec ι} {α : Type}
-  [AnswerMeasure spec] {main : OracleComp spec α} {i : ι} {n : Nat}
+variable {ι : Type} {spec : OracleSpec ι} {α : Type} [AnswerMeasure spec]
 
-example (occurrence : PFunctor.FreeM.Cursor.Occurrence i main n)
+example (i : ι) (rest : spec.Range i → OracleComp spec α)
     {_ : MeasurableSpace (spec.Range i)} :
-    𝒟[(fun completion ↦ completion.answer) <$>
-      OracleComp.Cursor.completeOccurrence occurrence] =
-      @Measure.trim _ _ ⊤ (AnswerMeasure.toMeasure (spec := spec) i) le_top := by simp
+    𝒟[(fun q : PFunctor.FreeM.Path (PFunctor.FreeM.liftBind (P := spec.toPFunctor) i rest) ↦ q.1)
+        <$> OracleComp.ofFreeM (PFunctor.FreeM.withPath
+          (PFunctor.FreeM.liftBind (P := spec.toPFunctor) i rest))] =
+      @Measure.trim _ _ ⊤ (AnswerMeasure.toMeasure (spec := spec) i) le_top :=
+  OracleComp.evalDist_map_head_withPath i rest
 
-example (occurrence : PFunctor.FreeM.Cursor.Occurrence i main n) (p : spec.Range i → Prop) :
-    Pr{let completion ← OracleComp.Cursor.completeOccurrence occurrence}[p completion.answer] =
-      Pr{let answer ← (query i : OracleComp spec (spec.Range i))}[p answer] := by simp
+example (i : ι) (rest : spec.Range i → OracleComp spec α) (a : spec.Range i) {bound : ENNReal}
+    (h : AnswerMeasure.toMeasure (spec := spec) i {a} ≤ bound) :
+    Pr{let q ← OracleComp.ofFreeM (PFunctor.FreeM.withPath
+        (PFunctor.FreeM.liftBind (P := spec.toPFunctor) i rest))}[a = q.1] ≤ bound :=
+  (OracleComp.prEvent_head_eq_withPath i rest a).trans_le h
 
-example (occurrence : PFunctor.FreeM.Cursor.Occurrence i main n) (p : spec.Range i → Prop)
-    {bound : ENNReal}
-    (h : Pr{let answer ← (query i : OracleComp spec (spec.Range i))}[p answer] ≤ bound) :
-    Pr{let completion ← OracleComp.Cursor.completeOccurrence occurrence}[p completion.answer] ≤
-      bound := by grind
-
-example (occurrence : PFunctor.FreeM.Cursor.Occurrence i main n)
-    {_ : MeasurableSpace (spec.Range i)} :
-    IsProbabilityMeasure 𝒟[(fun completion ↦ completion.answer) <$>
-      OracleComp.Cursor.completeOccurrence occurrence] := inferInstance
-
-example {path : PFunctor.FreeM.Path main}
-    (located : PFunctor.FreeM.Cursor.Located i main path n)
-    {_ : MeasurableSpace (spec.Range i)} :
-    𝒟[(fun view ↦ view.secondAnswer) <$> OracleComp.ofFreeM located.fork] =
-      @Measure.trim _ _ ⊤ (AnswerMeasure.toMeasure (spec := spec) i) le_top := by simp
-
-example {path : PFunctor.FreeM.Path main}
-    (located : PFunctor.FreeM.Cursor.Located i main path n) {bound : ENNReal}
-    (h : AnswerMeasure.toMeasure (spec := spec) i {located.completion.answer} ≤ bound) :
-    Pr{let view ← OracleComp.ofFreeM located.fork}[view.firstAnswer = view.secondAnswer] ≤
-      bound := by grind
-
-example {path : PFunctor.FreeM.Path main}
-    (located : PFunctor.FreeM.Cursor.Located i main path n) (accept : α → Prop) :
-    Pr{let view ← OracleComp.ofFreeM located.fork}[view.firstAnswer = view.secondAnswer ∧
-      accept (PFunctor.FreeM.output main view.firstPath)] ≤
-      AnswerMeasure.toMeasure (spec := spec) i {located.completion.answer} :=
-  OracleComp.prEvent_focusCollision_fork_le located accept
+example [DecidableEq ι] (main : OracleComp spec α) (i : ι) (n : ℕ) (accept : α → Prop) :
+    Pr{let x ← main}[accept x] ^ 2 ≤
+      Pr{let pair ← OracleComp.forkPair main
+          (PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i n) id}[
+        accept pair.1 ∧ accept pair.2] :=
+  OracleComp.prEvent_sq_le_forkPair main _ id accept
 
 end fork
-
-example {ι : Type} {spec : OracleSpec ι} {α : Type}
-    [UniformAnswerMeasure spec] {main : OracleComp spec α} {i : ι} [Fintype (spec.Range i)]
-    {n : Nat} {path : PFunctor.FreeM.Path main}
-    (located : PFunctor.FreeM.Cursor.Located i main path n) (accept : α → Prop) :
-    Pr{let view ← OracleComp.ofFreeM located.fork}[view.firstAnswer = view.secondAnswer ∧
-      accept (PFunctor.FreeM.output main view.firstPath)] ≤
-      (Fintype.card (spec.Range i) : ENNReal)⁻¹ :=
-  OracleComp.prEvent_focusCollision_fork_le_of_uniform located accept
 
 end VCVioTest.ProbabilityBounds

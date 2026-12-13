@@ -1240,60 +1240,13 @@ lemma runTrace_target_eq_of_mem_contextFork
   let qb : ℕ ⊕ Unit → ℕ := fun j => match j with | .inl _ => 0 | .inr () => qH
   let cf := forkPoint Commit Chal Resp M qH
   let main := runTrace σ hr M nmaAdv pk
-  obtain ⟨path, s', located, second, hpath, hcf₁, _hsecond,
-      _hne, _hcf₂, hx₁, hx₂⟩ :=
+  obtain ⟨s', commonLog, v₁, v₂, rest₁, rest₂, hcf₁, _hcf₂, _hne, hprefixCount, hxlog₁, hxlog₂⟩ :=
     contextFork_success main qb (Sum.inr ()) cf hsup
-  have hs' : s' = s := by
-    apply Option.some.inj
-    calc
-      some s' = cf (PFunctor.FreeM.output main path) := hcf₁.symm
-      _ = cf x₁ := by rw [hx₁]
-      _ = some s := h₁
+  have hs' : s' = s := Option.some.inj (hcf₁.symm.trans h₁)
   subst s'
-  let commonLog : QueryLog (wrappedSpec Chal) := located.occurrence.before.toList
-  have hfirst := replayPathResult_mem_support_replayFirstRun main path hpath
-  have hsecond := replayPathResult_mem_support_replayFirstRun main second.path
-    (mem_support_replayFirstPath main second.path)
-  have hxlog₁ : (x₁, (replayPathResult main path).2) ∈
-      support (replayFirstRun main) := by
-    simpa [replayPathResult, pathLogResult, hx₁] using hfirst
-  have hxlog₂ : (x₂, (replayPathResult main second.path).2) ∈
-      support (replayFirstRun main) := by
-    simpa [replayPathResult, pathLogResult, hx₂] using hsecond
-  have hlog₁ : (replayPathResult main path).2 =
-      commonLog ++
-        (⟨Sum.inr (), located.completion.answer⟩ ::
-          (replayPathResult (located.occurrence.resume
-            located.completion.answer) located.completion.suffix).2) := by
-    exact (congrArg (fun p => (replayPathResult main p).2) located.path_eq.symm).trans
-      (congrArg FreeMonoid.toList
-        (located.occurrence.trace_plug located.completion.answer located.completion.suffix))
-  have hlog₂ : (replayPathResult main second.path).2 =
-      commonLog ++
-        (⟨Sum.inr (), second.answer⟩ ::
-          (replayPathResult (located.occurrence.resume second.answer)
-            second.suffix).2) := by
-    exact congrArg FreeMonoid.toList (located.occurrence.trace_plug second.answer second.suffix)
   have htakeEq := runTrace_queryLog_take_eq σ hr M (Resp := Resp) nmaAdv pk
-    (x₁ := x₁) (x₂ := x₂)
-    (outerLog₁ := (replayPathResult main path).2)
-    (outerLog₂ := (replayPathResult main second.path).2)
-    hxlog₁ hxlog₂
-    (p := commonLog)
-    (v₁ := located.completion.answer) (v₂ := second.answer)
-    (rest₁ := (replayPathResult (located.occurrence.resume
-      located.completion.answer) located.completion.suffix).2)
-    (rest₂ := (replayPathResult (located.occurrence.resume second.answer)
-      second.suffix).2) hlog₁ hlog₂
-  have hprefixCount : commonLog.countQ
-      (fun x => x = Sum.inr ()) = (↑s : ℕ) := by
-    calc
-      commonLog.countQ (fun x => x = Sum.inr ()) =
-          PFunctor.TraceList.occurrences (P := (wrappedSpec Chal).toPFunctor)
-            (Sum.inr ())
-            (FreeMonoid.ofList commonLog) := QueryLog.countQ_eq_occurrences commonLog (Sum.inr ())
-      _ = (↑s : ℕ) := by
-        simp [commonLog]
+    (x₁ := x₁) (x₂ := x₂) hxlog₁ hxlog₂ (p := commonLog) (v₁ := v₁) (v₂ := v₂)
+    (rest₁ := rest₁) (rest₂ := rest₂) rfl rfl
   rw [hprefixCount] at htakeEq
   have htgt₁ : x₁.queryLog[(↑s : ℕ)]? = some x₁.target :=
     forkPoint_getElem?_eq_some_target (M := M) (Commit := Commit) (Resp := Resp)

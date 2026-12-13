@@ -19,12 +19,14 @@ of genuine acceptance-oracle calls, and its guarantees transfer to frozen reruns
 | **Block** (finder, alphabet and threshold per coordinate) | nothing: a black-box finder | `ε ≤ κ + (1 − κ) p`, `κ = ∑ⱼ (kⱼ−1)/Nⱼ` | [`VCVio/CryptoFoundations/CoordinateFork/BlockFinder.lean`](../../VCVio/CryptoFoundations/CoordinateFork/BlockFinder.lean) |
 | **Threshold tree** (Attema–Cramer–Kohl) | nothing: a black-box finder | `ε ≤ κ + (1 − κ) p`, `κ = 1 − ∏(1 − (kᵣ−1)/Nᵣ)` | [`VCVio/CryptoFoundations/Rewinding/ThresholdFinder.lean`](../../VCVio/CryptoFoundations/Rewinding/ThresholdFinder.lean) |
 
-Seeded and replay share a generic core in
-[`VCVio/OracleComp/Constructions/Fork/Basic.lean`](../../VCVio/OracleComp/Constructions/Fork/Basic.lean): the
-conditional-square step, the fact that completing a retained occurrence resamples the focused
-answer as a fresh query, and the collision bound on the two focused answers. Both end in
-`ENNReal.mul_tsub_inv_le_sum_sq_sub_div` from
-[`ToMathlib/Data/ENNReal/SumSquares.lean`](../../ToMathlib/Data/ENNReal/SumSquares.lean).
+Seeded and replay end in the same arithmetic, the finite Cauchy–Schwarz inequalities of
+[`ToMathlib/Data/ENNReal/SumSquares.lean`](../../ToMathlib/Data/ENNReal/SumSquares.lean)
+(`ENNReal.mul_tsub_inv_le_sum_sq_sub_div`, `ENNReal.sq_sum_div_card_le_sum_sq`). The replay bound
+before that step is PolyFun's `PFunctor.FreeM.forking_bound` at the stopping rules
+`PFunctor.FreeM.Cursor.atCall`, read through `Pr` by `OracleComp.prEvent_eq_wpFold_lintegral`.
+[`VCVio/OracleComp/Constructions/Fork/Rule.lean`](../../VCVio/OracleComp/Constructions/Fork/Rule.lean)
+holds the conditional-square step at any stopping rule and the fact that the answer at the
+stopping point is a fresh answer to the query.
 
 **The coordinate-wise table bound uses none of that.** Its loss is affine in the accepting
 probability rather than quadratic. No Cauchy–Schwarz step and nothing from `SumSquares` is used.
@@ -123,10 +125,10 @@ Fiat–Shamir consumer in
 uses replay. A Hoare-triple wrapper for the seeded form is in
 [`VCVio/ProgramLogic/SeededFork.lean`](../../VCVio/ProgramLogic/SeededFork.lean).
 
-Replay's shared prefix is intrinsic: `PFunctor.FreeM.Cursor.ForkView` bundles one occurrence
-context with two completions, so the prefix cannot drift — it is a field of the type both
-completions are indexed by. Its one side condition, `PathCfReachable`, says that whenever the
-selector fires it names a query the run actually made.
+Replay's shared prefix is intrinsic: a `PFunctor.FreeM.Path.Forked` is one cursor with two paths
+of what is left after it, so the prefix cannot drift — it is a field of the type both paths are
+indexed by. Its one side condition, `PathCfReachable`, says that whenever the selector fires it
+names a query the run actually made.
 
 ## Coordinate-wise forking
 

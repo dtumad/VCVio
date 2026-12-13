@@ -189,7 +189,7 @@ class ImportTests(unittest.TestCase):
         expected = ("module\n\n"
                     "public import VCVio.CryptoFoundations.ReplayFork\n"
                     "public import VCVio.CryptoFoundations.SeededFork\n"
-                    "import VCVio.OracleComp.Constructions.Fork.Basic\n"
+                    "import VCVio.OracleComp.Constructions.Fork.Rule\n"
                     "import VCVio.OracleComp.OracleComp\n")
         self.assertEqual(migrate(source)[0], expected)
 
