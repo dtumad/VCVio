@@ -42,7 +42,7 @@ roots = [
   "Interop.Squirrel.Compile", "Interop.Squirrel.Rules.PRF", "Interop.Squirrel.Rules.PRFOracle",
   "Interop.Squirrel.Rules.PRFLeft", "Interop.Squirrel.Derivation", "Interop.Squirrel.Chain",
   "Interop.Squirrel.Pullback", "Interop.Squirrel.ChainBound",
-  "Interop.Squirrel.ChainCost",
+  "Interop.Squirrel.ChainCost", "Interop.Squirrel.PricedGuess",
 ]
 
 # Satisfiability checks, countermodels, bound checks and worked derivations; `lake test` builds
@@ -58,4 +58,5 @@ roots = [
   "Interop.Squirrel.Test.FreshLCountermodel", "Interop.Squirrel.Test.OracleExamples",
   "Interop.Squirrel.Test.PRFExamples", "Interop.Squirrel.Test.PRFOracleExamples",
   "Interop.Squirrel.Test.ChainModel", "Interop.Squirrel.Test.Pullback",
+  "Interop.Squirrel.Test.PricedGuess",
 ]

@@ -101,6 +101,7 @@ None yet: the sub-project states the logic and proves its rules.
 | `Interop.Squirrel.Derivation` | derivations of these rules as data, the encryption rule, G.PRF, PRF.R and PRF.L-sec at the admitted instances, PRF-Simple derived, local facts combined under `[·]` (`Derivation.boxOfMap`), the model restriction `R₀` that FreshL, Rw-Oracle, Pc-Oracle, PRF.R and PRF.L-sec assume, and `Derivation.sound` |
 | `Interop.Squirrel.Chain` | CCS26's toy ratchet: its declaration, traces and terms (CCS26 Fig. 2), and the derivation of its forward secrecy `frame(τ′) ⊬ ck(τ)` at every safe position of every trace given as a Lean value (`Chain.chainPFS`), from FreshR, PRF.R, the deduction rules, PRF.L-sec, Ineq, WeakR and WeakL, sound over the models of `Chain.ChainR` against every class under which each PRF instance meets its PRF assumption (`Chain.chainPFS_sound`) |
 | `Interop.Squirrel.Pullback` | Weighted G.PRF and Rw-Oracle bounds, the equality test for recovery and the matching secrecy derivation |
+| `Interop.Squirrel.PricedGuess` | A streaming implementation of Rw-Oracle's guessing reduction, its erasure and charge, and composition of the security and implementation proofs |
 | `Interop.Squirrel.ChainBound` | A finite recovery bound for fixed histories before corruption, including the public frame simulator and its admissibility |
 | `Interop.Squirrel.ChainCost` | A first-order CostD program carrying the key and frame, with tick erasure, equality on every tape and local and hash charges |
 
@@ -115,6 +116,13 @@ security parameter. The equality test observes the same event on each tape
 (`observe_deduce_iff`). In [the perfect-table example](Test/Pullback.lean) the two PRF
 advantages and the probability of a failed message condition vanish, leaving the point
 mass of one message.
+
+`PricedGuess.certify` gives the Rw-Oracle bound and a priced program for each demanded
+test. The query bound sets the security multiplier. The cost of a guessing run depends
+on all attacker requests, including tape reads. In [the three-query example](Test/PricedGuess.lean),
+success falls from one to zero and the disagreement probability is exactly one quarter.
+The guessed machine runs the attacker once. Its charge is at most 28 under the example
+prices. See [the charge calculation](../../docs/design/interop-squirrel.md#pricing-oracle-guessing).
 
 For the ratchet, `Chain.Schedule.frame_le` takes a secret history and a public history.
 Both precede corruption. The schedule checks the machine's reads, its query bound,

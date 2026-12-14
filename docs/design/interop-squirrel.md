@@ -378,8 +378,8 @@ the observation is a probability computation and the translated client is `shift
 
 For inequalities, `WeightedPullback` adds a residual to a finite weighted sum of
 test scores. PolyFun composes the linear parts with the weighted exponential `bangW`.
-If the outer test needs four copies of an inner test, it pays four copies of the
-inner residual too. VCVio supplies the scores and proves the inequalities.
+If the outer bound gives an inner test weight four, its residual also receives weight four.
+VCVio supplies the scores and proves the inequalities.
 
 | Translation | Tests charged | Residual |
 | --- | --- | --- |
@@ -421,6 +421,45 @@ source frame contains three hash occurrences, while the program charges at most 
 These charges describe honest execution. The adversary's query bounds in `Schedule.Fits`
 remain separate hypotheses.
 
+### Pricing oracle guessing
+
+[PricedGuess.lean](../../Interop/Squirrel/PricedGuess.lean) connects `oraclePullback_le`
+to a priced implementation of `AdvMachine.rwGuess`. For `k = ⌈log₂ q(η)⌉`, the
+security inequality gives the disagreement test weight `2^k`. Its program reads
+`k` bits and forwards the attacker once. A stateful handler counts down only when
+the attacker queries the distinguished oracle. It saves the chosen argument,
+continues to forward requests and uses the sampler only if the index misses.
+`erase_monitor` proves agreement with indexing the log, including on adaptive paths.
+`implement` gives equality of free programs after both changes of input order.
+
+Suppose the priced attacker costs at most `T` and makes at most `N` requests, counting
+tape reads. Each request costs one unit. The stateful handler passes through every
+attacker tick and adds `step` for each request. The resulting upper bound is
+
+```
+(index + k) + (T + N * step) + (finish + coinLen η a)
+```
+
+The prices must cover decoding the index, dispatch and tracking, and final selection
+or local sampling. A bound on input queries alone leaves tape reads unbounded.
+Erasure also forgets ticks, so a priced copy needs a justification for its local
+prices before one can read this as a running time on a particular machine.
+
+`Certified.comp` composes the security inequalities and requires an implementation
+proof for each role with nonzero weight. `twice` tags disagreements by oracle change.
+Even with the same guessing program, the two tests can use different oracles and
+price lists. The certificate bounds each test separately. Charging a procedure that
+actually runs both would require its own sequencing proof.
+
+In [the Boolean example](../../Interop/Squirrel/Test/PricedGuess.lean), the client starts
+at false and feeds each reply into the next query. It makes three calls and pays seven
+ticks. Replacing the constant-true oracle with the identity changes success from one to
+zero. The two-bit index selects the first call on one of four tapes. At the unused
+fourth index the sampler returns true, where the oracles agree. The disagreement
+probability is exactly one quarter, so the factor four is tight. At prices
+`(index, step, finish) = (2, 3, 4)` the charge bound is
+`(2 + 2) + (10 + 3 * 3) + (4 + 1) = 28`. Raising the monitoring price to four gives 31.
+
 ### Relation to CatCrypt-core
 
 CatCrypt's [environment pullback](https://github.com/spitters/CatCrypt-core/blob/afa3fdca84a2e9a99e9ee08c7ee26f07cda60a14/CatCryptCore/Crypto/UCPullback.lean)
@@ -440,10 +479,14 @@ identifying the watched event. PolyFun handles the subsequent arithmetic once th
 and the step bounds are supplied.
 
 The [Noise IK time certificate](https://github.com/spitters/CatCrypt-core/blob/afa3fdca84a2e9a99e9ee08c7ee26f07cda60a14/CatCryptCore/GameLang/NoiseIKKeySecrecyTimed.lean)
-prices the reductions of a cryptographic step. Here `Cost.charge_compile` prices the
-ratchet program. A time theorem for `frameSim`, `rwGuess` and each named PRF adversary
-would require separate prices and bounds. This comparison uses CatCrypt-core's public
-source at `afa3fdca`. The Lean packages have no dependency on CatCrypt-core.
+prices the reductions of a cryptographic step. GameLang's
+[linked protocol bound](https://github.com/spitters/CatCrypt-core/blob/afa3fdca84a2e9a99e9ee08c7ee26f07cda60a14/CatCryptCore/GameLang/LinkTimed.lean)
+has the form `T + q * (t + t + 2)`. Its per-call charge plays the same role as
+`step` in the guessing bound. Here `Cost.charge_compile` prices the ratchet program,
+and `PricedGuess.implement` prices the guessing reduction. Bounds for `frameSim` and
+the named PRF adversaries would require separate prices and proofs. This comparison
+uses CatCrypt-core's public source at `afa3fdca`. The Lean packages have no dependency
+on CatCrypt-core.
 
 ## 7. Derivations as data
 
