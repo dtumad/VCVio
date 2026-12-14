@@ -186,16 +186,31 @@ namespace AdvClass
 
 variable {C : AdvClass M} {u : VecRV M τs}
 
+/-- Admitted machines can return one of the inputs of order at most one. -/
+theorem ofInput_mem (C : AdvClass M) (y : ScopedVar τs τ) (hτ : τ.order ≤ 1) :
+    C.mem (AdvMachine.ofInput y hτ) :=
+  C.rename_mem _ (C.project_mem τ hτ)
+
+/-- An honest symbol of order at most one gives an admitted machine. -/
+theorem ofFn_mem (C : AdvClass M) (f : D.Fn τ) (hτ : τ.order ≤ 1) :
+    C.mem (AdvMachine.ofFn (τs := τs) f hτ) :=
+  C.fn_mem f (C.rename_mem _ (C.project_mem τ hτ))
+
+/-- Application preserves admissibility on a common input vector. -/
+theorem ofApp_mem (C : AdvClass M) {f : AdvMachine M τs (.arrow a b)} {t : AdvMachine M τs a}
+    (hf : C.mem f) (ht : C.mem t) : C.mem (AdvMachine.ofApp f t) :=
+  C.subst_mem (C.rename_mem _ hf) (C.rename_mem _ ht)
+
 /-- `u⃗ ▷ uᵢ`, by the machine `AdvMachine.ofInput`, which never fails. -/
 theorem ded_input (C : AdvClass M) (u : VecRV M τs) (y : ScopedVar τs τ) (hτ : τ.order ≤ 1) :
     C.Ded u (fun η ρ => u η ρ τ y) :=
-  ⟨AdvMachine.ofInput y hτ, C.rename_mem _ (C.project_mem τ hτ), negligible_of_zero fun _ =>
+  ⟨AdvMachine.ofInput y hτ, C.ofInput_mem y hτ, negligible_of_zero fun _ =>
     prEvent_eq_zero_of_forall_not _ _ fun _ hρ => hρ (AdvMachine.appVals_eval_ofInput y hτ _)⟩
 
 /-- `u⃗ ▷ f` for an honest symbol, by the machine `AdvMachine.ofFn`, which never fails. -/
 theorem ded_fn (C : AdvClass M) (u : VecRV M τs) (f : D.Fn τ) (hτ : τ.order ≤ 1) :
     C.Ded u (fun η _ => M.fn η f) :=
-  ⟨AdvMachine.ofFn f hτ, C.fn_mem f (C.rename_mem _ (C.project_mem τ hτ)),
+  ⟨AdvMachine.ofFn f hτ, C.ofFn_mem f hτ,
     negligible_of_zero fun _ =>
       prEvent_eq_zero_of_forall_not _ _ fun _ hρ => hρ (AdvMachine.appVals_eval_ofFn f hτ _)⟩
 
@@ -205,7 +220,7 @@ theorem Ded.app {F : RV M (.arrow a b)} {T : RV M a} (hF : C.Ded u F) (hT : C.De
     C.Ded u (fun η ρ => F η ρ (T η ρ)) := by
   obtain ⟨f, hf, hferr⟩ := hF
   obtain ⟨t, ht, hterr⟩ := hT
-  refine ⟨AdvMachine.ofApp f t, C.subst_mem (C.rename_mem _ hf) (C.rename_mem _ ht),
+  refine ⟨AdvMachine.ofApp f t, C.ofApp_mem hf ht,
     negligible_of_le (fun η => ?_) (negligible_add hferr hterr)⟩
   refine (prEvent_mono _ _ _ fun ρ hρ => ?_).trans (prEvent_or_le _ _ _)
   rw [AdvMachine.appVals_eval_ofApp] at hρ

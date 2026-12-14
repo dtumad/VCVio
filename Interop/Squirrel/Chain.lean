@@ -81,8 +81,8 @@ The trace is fixed in advance: the attacker's inputs depend on the frame through
 schedule of updates, hash queries and the single `Corrupt` is a Lean value, and the induction over
 traces is not derived. The conclusion is asymptotic: each rule has a bound at every `η`
 (`PRFSymbols.rightAdvantage_le`, `PRFSymbols.leftAdvantage_le`), but `Derivation.sound` gives only
-negligibility, and no bound composed along the derivation is stated. The NoCollision lemmas are
-hypotheses, not derived from collision resistance.
+negligibility, the finite bound in `Interop.Squirrel.ChainBound` covers histories before corruption.
+The NoCollision lemmas are hypotheses for the corrupted case.
 
 ## References
 
@@ -558,7 +558,7 @@ private theorem readsPoly_att {Θ : List (Form decl [])} (hadv : advAtt ∈ Θ) 
   FTerm.readsPoly_of_adv (Form.holds_adv.1 (hΘ _ hadv))
 
 /-- The oracle reads only the key's coordinate of the honest tape, not that of `s(idx)`. -/
-private theorem leak_avoids : leak.AvoidsNames (· = ⟨_, _, (Name.s : decl.Name _ _)⟩) :=
+theorem leak_avoids : leak.AvoidsNames (· = ⟨_, _, (Name.s : decl.Name _ _)⟩) :=
   letI : DecidableEq ((a : Ty Base) × (b : Ty Base) × decl.Name a b) :=
     inferInstanceAs (DecidableEq ((a : Ty Base) × (b : Ty Base) × Name a b))
   by decide

@@ -162,6 +162,14 @@ theorem deduceAdv_le_comp (g : AttackerFn M (Ty.arrows τs γ)) (k : AttackerFn 
     simp only [AttackerFn.comp, Ty.appVals_postcomp, VecRV.single, not_not] at h h' ⊢
     rwa [h]
 
+/-- The Boolean equality test observes exactly the event used for recovery. -/
+theorem observe_deduce_iff (hβ : β.IsGround) (g : AdvMachine M τs β) (u : VecRV M τs)
+    (v : RV M β) (η : ℕ) (ρ : M.Tape η) :
+    observe (VecRV.snoc u v) (Machine.deduce hβ g) η ρ = true ↔
+      Ty.appVals (g.eval η ρ.1) (u η ρ) = v η ρ := by
+  rw [observe, VecRV.snoc, Machine.test, Machine.run_deduce]
+  exact @decide_eq_true_iff _ (Ty.decEqValue hβ _ _)
+
 /-- Rw-Equiv at `η`: the success of `g` against `u₁, v₁` is at most its success against `u₂, v₂`
 plus the advantage of the reduction `Machine.deduce g` between the two vectors. -/
 theorem deduceAdv_le_add_advantage (hβ : β.IsGround) (g : AdvMachine M τs β) (u₁ u₂ : VecRV M τs)
@@ -171,9 +179,7 @@ theorem deduceAdv_le_add_advantage (hβ : β.IsGround) (g : AdvMachine M τs β)
   have hp : ∀ (u : VecRV M τs) (v : RV M β),
       Pr{let ρ ← $ᵗ (M.Tape η)}[(Machine.deduce hβ g).test η (VecRV.snoc u v η ρ) ρ.1 = true] =
         deduceAdv g.eval u v η := fun u v =>
-    prEvent_congr _ _ _ fun ρ => by
-      rw [VecRV.snoc, Machine.test, Machine.run_deduce]
-      exact @decide_eq_true_iff _ (Ty.decEqValue hβ _ _)
+    prEvent_congr _ _ _ (observe_deduce_iff hβ g u v η)
   have h := (ENNReal.absDiff_le_iff.1 (le_refl (advantage (Machine.deduce hβ g).test
     (VecRV.snoc u₁ v₁) (VecRV.snoc u₂ v₂) η))).1
   rw [hp, hp] at h

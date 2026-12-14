@@ -8,6 +8,7 @@ module
 
 public import Interop.Squirrel.RandomVariable
 public import Interop.Squirrel.Guess
+public import PolyFun.PFunctor.Lens.TestPullback
 public import VCVio.CryptoFoundations.Asymptotics.Negligible
 public import ToMathlib.Data.ENNReal.AbsDiff
 public import Mathlib.Algebra.Polynomial.Eval.Defs
@@ -465,11 +466,61 @@ theorem advantage_cons_cond_le (A : Distinguisher M (a :: τs)) (b b' : RV M .bo
 
 end Reductions
 
+/-! ## Exact test pullbacks -/
+
+/-- Run the Boolean test with the same tape that produced the vector. -/
+@[expose] def observe (u : VecRV M τs) (A : Machine M τs .bool) :
+    (η : ℕ) → M.Tape η → Bool := fun η ρ => A.test η (u η ρ) ρ.1
+
+/-- Applying the head function translates a test by the named FA-App reduction. -/
+@[expose] def appPullback (ha : a.IsGround) :
+    PFunctor.TestPullback (VecRV M (.arrow a b :: a :: τs))
+      (Machine M (.arrow a b :: a :: τs) .bool) (VecRV M (b :: τs))
+      (Machine M (b :: τs) .bool) :=
+  ⟨VecRV.app, Machine.app ha⟩
+
+/-- FA-App preserves the test result on every tape. -/
+theorem appPullback_preserves (ha : a.IsGround) :
+    (appPullback (M := M) (b := b) (τs := τs) ha).Preserves observe observe := by
+  intro u A
+  unfold observe
+  simp only [appPullback, Machine.test_app]
+  rfl
+
+/-- Permuting, duplicating or dropping inputs translates a test by relabelling its requests. -/
+@[expose] def renamePullback {τs' : List (Ty B)} (r : Renaming τs' τs) :
+    PFunctor.TestPullback (VecRV M τs) (Machine M τs .bool) (VecRV M τs')
+      (Machine M τs' .bool) :=
+  ⟨fun u => u.rename r, Machine.rename r⟩
+
+/-- Relabelling preserves the test result on every tape. -/
+theorem renamePullback_preserves {τs' : List (Ty B)} (r : Renaming τs' τs) :
+    (renamePullback (M := M) r).Preserves observe observe := by
+  intro u A
+  unfold observe
+  simp only [renamePullback, Machine.test_rename]
+  rfl
+
 /-! ## Laws of indistinguishability -/
 
 namespace AdvClass
 
 variable {C : AdvClass M} {u v w : VecRV M τs}
+
+/-- An exact translation that preserves admissibility transfers indistinguishability. -/
+theorem Indist.pullback {τs' : List (Ty B)}
+    (f : PFunctor.TestPullback (VecRV M τs) (Machine M τs .bool)
+      (VecRV M τs') (Machine M τs' .bool)) (hf : f.Preserves observe observe)
+    (hc : f.Admits C.mem C.mem) (h : C.Indist u v) : C.Indist (f.map u) (f.map v) := by
+  intro A hA
+  have he : advantage A.test (f.map u) (f.map v) = advantage (f.pull A).test u v := by
+    change (fun η => ENNReal.absDiff
+      (Pr{let ρ ← $ᵗ (M.Tape η)}[observe (f.map u) A η ρ = true])
+      (Pr{let ρ ← $ᵗ (M.Tape η)}[observe (f.map v) A η ρ = true])) = _
+    rw [hf u A, hf v A]
+    rfl
+  rw [he]
+  exact h _ (hc A hA)
 
 /-- Refl. -/
 theorem Indist.refl (u : VecRV M τs) : C.Indist u u :=
@@ -486,9 +537,8 @@ theorem Indist.trans (h₁ : C.Indist u v) (h₂ : C.Indist v w) : C.Indist u w 
 
 /-- FA-App, by the reduction `Machine.app`, for an argument of a Boolean or base type. -/
 theorem Indist.app (ha : a.IsGround) {u v : VecRV M (.arrow a b :: a :: τs)} (h : C.Indist u v) :
-    C.Indist u.app v.app := fun A hA => by
-  rw [advantage_app, ← Machine.test_app ha]
-  exact h _ (C.app_mem ha hA)
+    C.Indist u.app v.app :=
+  h.pullback (appPullback ha) (appPullback_preserves ha) (fun _ => C.app_mem ha)
 
 /-- FA-Fn, by the reduction `Machine.fn`. -/
 theorem Indist.fn (f : D.Fn τ) (h : C.Indist u v) :
@@ -514,9 +564,8 @@ theorem Indist.ite {u v : VecRV M (.bool :: a :: a :: τs)} (h : C.Indist u v) :
 
 /-- Perm, by the reduction `Machine.rename`. -/
 theorem Indist.rename {τs' : List (Ty B)} (r : Renaming τs' τs) (h : C.Indist u v) :
-    C.Indist (u.rename r) (v.rename r) := fun A hA => by
-  rw [advantage_rename, ← Machine.test_rename]
-  exact h _ (C.rename_mem r hA)
+    C.Indist (u.rename r) (v.rename r) :=
+  h.pullback (renamePullback r) (renamePullback_preserves r) (fun _ => C.rename_mem r)
 
 /-- Restr: `Distinguisher.rename` at the renaming that skips the first position. -/
 theorem Indist.tail {u v : VecRV M (τ :: τs)} (h : C.Indist u v) : C.Indist u.tail v.tail :=

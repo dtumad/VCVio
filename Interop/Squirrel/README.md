@@ -100,9 +100,30 @@ None yet: the sub-project states the logic and proves its rules.
 | `Interop.Squirrel.Rules.PRFLeft` | PRF.L-sec in the form of CCS26 §2.3, through the named reductions `PRFSymbols.leftReduction` and `PRFSymbols.leftFreshReduction`, which intercept the attacker's oracle at the message: at every large `η` the success is at most `Pr[ψ_msg = false]`, plus their two PRF advantages, plus the success of FreshL's reduction against the premise, plus `2^⌈log₂ q(η)⌉` times the success of the guess against `C_sec` |
 | `Interop.Squirrel.Derivation` | derivations of these rules as data, the encryption rule, G.PRF, PRF.R and PRF.L-sec at the admitted instances, PRF-Simple derived, local facts combined under `[·]` (`Derivation.boxOfMap`), the model restriction `R₀` that FreshL, Rw-Oracle, Pc-Oracle, PRF.R and PRF.L-sec assume, and `Derivation.sound` |
 | `Interop.Squirrel.Chain` | CCS26's toy ratchet: its declaration, traces and terms (CCS26 Fig. 2), and the derivation of its forward secrecy `frame(τ′) ⊬ ck(τ)` at every safe position of every trace given as a Lean value (`Chain.chainPFS`), from FreshR, PRF.R, the deduction rules, PRF.L-sec, Ineq, WeakR and WeakL, sound over the models of `Chain.ChainR` against every class under which each PRF instance meets its PRF assumption (`Chain.chainPFS_sound`) |
+| `Interop.Squirrel.Pullback` | Weighted G.PRF and Rw-Oracle bounds, the equality test for recovery and the matching secrecy derivation |
+| `Interop.Squirrel.ChainBound` | A finite recovery bound for fixed histories before corruption, including the public frame simulator and its admissibility |
+| `Interop.Squirrel.ChainCost` | A first-order CostD program carrying the key and frame, with tick erasure, equality on every tape and local and hash charges |
 
 The declarations are in the namespace `Interop.Squirrel`. CI's axiom sweep holds every root of
 `InteropSquirrel` at zero `sorry` and nonstandard-axiom debt.
+
+### Which bound to use
+
+For a keyed hash, `PRFInstance.hashSecrecy` builds the derivation and
+`PRFInstance.hashRecovery_le` gives the probability bound for a named machine at a fixed
+security parameter. The equality test observes the same event on each tape
+(`observe_deduce_iff`). In [the perfect-table example](Test/Pullback.lean) the two PRF
+advantages and the probability of a failed message condition vanish, leaving the point
+mass of one message.
+
+For the ratchet, `Chain.Schedule.frame_le` takes a secret history and a public history.
+Both precede corruption. The schedule checks the machine's reads, its query bound,
+the message's reads and the remaining tape at each update. `Chain.Schedule.executed_le`
+specializes the bound to the key and view of one incremental execution.
+`Chain.Cost.charge_compile` separately prices the honest program. After initialization,
+each event takes two local operations and one hash call. The local price must cover the
+attacker symbol when computing an input. The [design record](../../docs/design/interop-squirrel.md#finite-bounds-and-execution)
+gives the recurrence and the scope of the cost model.
 
 ## Stability
 
@@ -158,6 +179,9 @@ package's test driver, holds the checks:
   PRF, the NoCollision lemmas from VCVio's bound on collisions among the iterates of a random
   function, and the corrupted key deducible there, so safety is needed
   (`Interop/Squirrel/Test/ChainModel.lean`).
+- [Finite bounds](Test/Pullback.lean) for the same keyed hash in the logic and in the games,
+  the ratchet's rounded guessing factor, rejection of a short tape, and the number of calls
+  in the source frame and the incremental program.
 
 CI's `Interop Squirrel` job builds the package, runs `lake test` and sweeps the roots of
 `InteropSquirrel` for axioms.

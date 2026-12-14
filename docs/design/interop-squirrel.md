@@ -42,8 +42,9 @@ Open:
   ratchet's derivation is built by Lean recursion on a fixed trace (L35);
 - the rest of [CCS26]: PRF.L-eq and PRF.L-⊤ (L32), the NoCollision lemmas from collision and
   pre-image resistance (L33), and the post-compromise security case study;
-- concrete security: each rule has a bound at every `η`, but `Derivation.sound` concludes
-  negligibility only, and no bound is composed along a derivation;
+- concrete security for arbitrary derivations and for the corrupted ratchet.
+  [Finite bounds and execution](#finite-bounds-and-execution) covers keyed-hash recovery
+  and the ratchet before corruption. `Derivation.sound` concludes negligibility only.
 - state: Squirrel's mutable cells. The ratchet's key is a term defined by recursion on the history;
 - processes: protocols as processes and their translation into the terms of a trace. The ratchet's
   terms are written from [CCS26, Fig. 2] by hand;
@@ -365,6 +366,60 @@ its random variable agrees at two honest tapes that differ only at the name's co
 occurrence reads. FreshR also has a form whose freshness premise is that semantic statement, under
 the hypotheses (`Valid.nonDed_freshR_of_freshAt`): an oracle punctured back to the identity uses
 the name it punctures and reads none, and the check of Pc-Oracle uses it there.
+
+### Finite bounds and execution
+
+A context in PolyFun's `TestPullback` maps systems forward and translates a test back
+without seeing the input system. In [Indist.lean](../../Interop/Squirrel/Indist.lean),
+`appPullback` and `renamePullback` preserve the Boolean observation on every tape.
+`AdvClass.Indist.pullback` also requires the translated test to be admitted. The same
+interface covers [stateful linking](../../VCVio/StateSeparating/Hybrid.lean), where
+the observation is a probability computation and the translated client is `shiftLeft`.
+
+For inequalities, `WeightedPullback` adds a residual to a finite weighted sum of
+test scores. PolyFun composes the linear parts with the weighted exponential `bangW`.
+If the outer test needs four copies of an inner test, it pays four copies of the
+inner residual too. VCVio supplies the scores and proves the inequalities.
+
+| Translation | Tests charged | Residual |
+| --- | --- | --- |
+| Stateful hybrid | One copy of the client at every adjacent pair | Zero |
+| G.PRF | `hashReduction` and `freshReduction`, each with weight one | Probability that `ψ_msg` fails |
+| Recovery by Rw-Equiv and FreshR | One equality test `Machine.deduce` | Sampler point-mass bound `ε` |
+| Rw-Oracle | Original attacker against the changed oracle and `rwGuess` against the original oracle, with weights one and `2^⌈log₂ q⌉` | Zero |
+
+[Pullback.lean](../../Interop/Squirrel/Pullback.lean) composes recovery with G.PRF.
+The resulting success bound is `ε` plus the bad-event probability and the two PRF
+advantages. The equality test uses the original attacker's tape. The corresponding
+derivation uses the same G.PRF instance, a large hash type and the boxed message condition.
+
+[ChainBound.lean](../../Interop/Squirrel/ChainBound.lean) computes a budget for any fixed
+history before corruption. A public query preserves the key and the budget. At initialization
+the budget is `ε`. At an update after history `h`, write `g'` for the machine that guesses
+a query of `g` and projects its first field. For `m = msgA h`, the new budget is
+
+```text
+2^⌈log₂ q⌉ · budget(h, g') + ∑ t in (m :: P.calls m), (prfAdv(rightReduction(t, g)) + ε).
+```
+
+The sum counts repeated candidates. The PRF.R vector is empty, so its message condition
+holds on every tape. `Schedule.Fits` checks the read and query bounds for each successive
+machine and reserves the index bits after the read prefix. The public frame is reconstructed
+by `frameSim` using a machine that implements the model's input function on that tape.
+The finite result assumes a uniform hash sampler, its point-mass bound, and the first
+projection equation. It retains the PRF advantages. Admissibility of the predecessor
+machine additionally uses polynomial coin length.
+
+[ChainCost.lean](../../Interop/Squirrel/ChainCost.lean) compiles the fixed history to
+a first-order CostD program. Tick erasure preserves the free program before interpreting
+hash requests. With the model's keyed hash, the final key and public view agree with
+`P.close (ck h)` and `P.close (frame h)` for every tape. With local price `l` and hash
+price `q`, the cost is at most `h.length · (l + q + l)` after sampling. A local operation
+can evaluate the attacker symbol. A time estimate must supply a price covering this work.
+The program carries the previous frame forward. For two public queries the expanded
+source frame contains three hash occurrences, while the program charges at most two calls.
+These charges describe honest execution. The adversary's query bounds in `Schedule.Fits`
+remain separate hypotheses.
 
 ## 7. Derivations as data
 
