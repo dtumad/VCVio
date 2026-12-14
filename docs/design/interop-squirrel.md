@@ -421,6 +421,30 @@ source frame contains three hash occurrences, while the program charges at most 
 These charges describe honest execution. The adversary's query bounds in `Schedule.Fits`
 remain separate hypotheses.
 
+### Relation to CatCrypt-core
+
+CatCrypt's [environment pullback](https://github.com/spitters/CatCrypt-core/blob/afa3fdca84a2e9a99e9ee08c7ee26f07cda60a14/CatCryptCore/Crypto/UCPullback.lean)
+translates an environment and can enlarge its private state. Its equation compares the
+advantage of two admissible systems. To express that equation with `TestPullback`, take
+the input to be a pair of admissible systems, map both components, and let a test package
+its state type with its environment. The observation is then the advantage. Equality of
+that number alone need not imply equality on individual tapes. The Squirrel application
+and renaming proofs establish the latter directly.
+
+[GameLang's sequence checker](https://github.com/spitters/CatCrypt-core/blob/afa3fdca84a2e9a99e9ee08c7ee26f07cda60a14/CatCryptCore/GameLang/Seq.lean)
+validates intermediate games and adds the step bounds. For a
+[correspondence query](https://github.com/spitters/CatCrypt-core/blob/afa3fdca84a2e9a99e9ee08c7ee26f07cda60a14/CatCryptCore/GameLang/Corr.lean),
+the translated environment watches the event log for violations. In keyed-hash recovery
+the translated test instead watches whether a guess equals the challenge. Both need a proof
+identifying the watched event. PolyFun handles the subsequent arithmetic once those proofs
+and the step bounds are supplied.
+
+The [Noise IK time certificate](https://github.com/spitters/CatCrypt-core/blob/afa3fdca84a2e9a99e9ee08c7ee26f07cda60a14/CatCryptCore/GameLang/NoiseIKKeySecrecyTimed.lean)
+prices the reductions of a cryptographic step. Here `Cost.charge_compile` prices the
+ratchet program. A time theorem for `frameSim`, `rwGuess` and each named PRF adversary
+would require separate prices and bounds. This comparison uses CatCrypt-core's public
+source at `afa3fdca`. The Lean packages have no dependency on CatCrypt-core.
+
 ## 7. Derivations as data
 
 `Derivation D enc prf R₀ Θ F` is an inductive type with one constructor per rule, indexed by the
