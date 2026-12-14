@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.StateSeparating.DistEquiv
+public import VCVio.StateSeparating.Hybrid
 
 /-!
 # Weighted stateful-handler measure equivalence
@@ -62,5 +62,23 @@ example : (true, ()) ∉ support ((constantHandler 0).run ()) := by simp [consta
 example (μ : Measure Bool) [IsProbabilityMeasure μ] : μ {true} + μ {false} = 1 := by simp
 
 example (μ : Measure Bool) [IsProbabilityMeasure μ] : μ {true} + μ {false} = 1 := by grind
+
+/-! ## The client used in each game -/
+
+example (A : OracleComp WeightedSpec Bool) :
+    (hybridPullback WeightedSpec 0).bound (fun _ => 1) A = 0 := by
+  simp [PFunctor.WeightedPullback.bound, hybridPullback]
+
+example (A : OracleComp WeightedSpec Bool) (p : ℕ × OracleComp WeightedSpec Bool → ENNReal) :
+    (hybridPullback WeightedSpec 2).bound p A = p (0, A) + p (1, A) := by
+  simp [PFunctor.WeightedPullback.bound, hybridPullback, Finset.sum_range_succ,
+    Finsupp.linearCombination_single]
+
+example (A : OracleComp WeightedSpec Bool) :
+    (drawHandler.linkTests ()).pull A =
+      (PFunctor.Handler.Stateful.linkPullback (E := WeightedSpec.toPFunctor)
+        (M := WeightedSpec.toPFunctor) (m := ProbComp) (T := Unit)
+        (α := Bool) drawHandler ()).pull A :=
+  shiftLeft_eq_pull drawHandler () A
 
 end VCVioTest.StateSeparating.Measure
