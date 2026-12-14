@@ -31,8 +31,13 @@ For a computation run through a stateful handler this gives the cut one source q
 computation.
 
 `OracleComp.cutAt` is the cut as a computation, which returns the computation that is left.
-`OracleComp.ProgramLogic.cutValue_eq_wp_simulateQ_cutAt` reads the value of a cut from it, and
-`OracleComp.cutAt_run_simulateQ` is the cut of a computation run through a stateful handler.
+What is left is an output or starts with a charged query
+(`OracleComp.eq_pure_or_query_bind_of_mem_support_cutAt`), and neither the cut nor what is left
+makes more queries than the computation (`OracleComp.isQueryBoundP_cutAt`,
+`OracleComp.isQueryBoundP_of_mem_support_cutAt`). `OracleComp.cutAt_run_simulateQ` is the cut of a
+computation run through a stateful handler, and
+`OracleComp.ProgramLogic.cutValue_run_simulateQ_eq_wp_cutAt` reads the value of that cut from the
+source computation cut as a computation.
 -/
 
 public section
@@ -101,6 +106,100 @@ theorem cutAt_query_bind_of_not {p : ι → Prop} [DecidablePred p] {t : ι} (ht
 theorem cutAt_bind_id (p : ι → Prop) [DecidablePred p] (k : ℕ) (oa : OracleComp spec α) :
     cutAt p k oa >>= id = oa :=
   PFunctor.FreeM.cutAt_bind_id (P := spec.toPFunctor) p k oa
+
+/-- What a cut leaves is an output or starts with a query in `p`. -/
+theorem eq_pure_or_query_bind_of_mem_support_cutAt {p : ι → Prop} [DecidablePred p] {k : ℕ}
+    {oa rest : OracleComp spec α} (h : rest ∈ support (cutAt p k oa)) :
+    (∃ a, rest = pure a) ∨
+      ∃ t, p t ∧ ∃ ob : spec.Range t → OracleComp spec α, rest = liftM (spec.query t) >>= ob := by
+  induction oa using OracleComp.inductionOn generalizing k with
+  | pure a =>
+      rw [cutAt_pure, mem_support_pure_iff] at h
+      exact Or.inl ⟨a, h⟩
+  | query_bind t ob ih =>
+      by_cases ht : p t
+      · cases k with
+        | zero =>
+            rw [cutAt_query_bind_zero ht, mem_support_pure_iff] at h
+            exact Or.inr ⟨t, ht, ob, h⟩
+        | succ k =>
+            rw [cutAt_query_bind_succ ht, mem_support_bind_iff] at h
+            obtain ⟨u, _, hu⟩ := h
+            exact ih u hu
+      · rw [cutAt_query_bind_of_not ht, mem_support_bind_iff] at h
+        obtain ⟨u, _, hu⟩ := h
+        exact ih u hu
+
+/-- A cut makes no more queries of a kind than the computation it cuts. -/
+theorem isQueryBoundP_cutAt {p' : ι → Prop} [DecidablePred p'] {oa : OracleComp spec α} {n : ℕ}
+    (h : IsQueryBoundP oa p' n) (p : ι → Prop) [DecidablePred p] (k : ℕ) :
+    IsQueryBoundP (cutAt p k oa) p' n := by
+  induction oa using OracleComp.inductionOn generalizing k n with
+  | pure a => exact isQueryBoundP_pure _ _ _
+  | query_bind t ob ih =>
+      by_cases ht : p t
+      · cases k with
+        | zero =>
+            rw [cutAt_query_bind_zero ht]
+            exact isQueryBoundP_pure _ _ _
+        | succ k =>
+            rw [cutAt_query_bind_succ ht]
+            rw [isQueryBoundP_query_bind_iff] at h ⊢
+            exact ⟨h.1, fun u => ih u (h.2 u) k⟩
+      · rw [cutAt_query_bind_of_not ht]
+        rw [isQueryBoundP_query_bind_iff] at h ⊢
+        exact ⟨h.1, fun u => ih u (h.2 u) k⟩
+
+/-- A cut before call `k` of the queries in `p` makes at most `k` of them. -/
+theorem isQueryBoundP_cutAt_self (p : ι → Prop) [DecidablePred p] (k : ℕ)
+    (oa : OracleComp spec α) : IsQueryBoundP (cutAt p k oa) p k := by
+  induction oa using OracleComp.inductionOn generalizing k with
+  | pure a => exact isQueryBoundP_pure _ _ _
+  | query_bind t ob ih =>
+      by_cases ht : p t
+      · cases k with
+        | zero =>
+            rw [cutAt_query_bind_zero ht]
+            exact isQueryBoundP_pure _ _ _
+        | succ k =>
+            rw [cutAt_query_bind_succ ht, isQueryBoundP_query_bind_iff]
+            refine ⟨Or.inr (Nat.succ_pos k), fun u => ?_⟩
+            rw [ite_eq_left ht]
+            exact ih u k
+      · rw [cutAt_query_bind_of_not ht, isQueryBoundP_query_bind_iff]
+        refine ⟨Or.inl ht, fun u => ?_⟩
+        rw [ite_eq_right ht]
+        exact ih u k
+
+/-- What a cut leaves makes no more queries of a kind than the computation it cuts. -/
+theorem isQueryBoundP_of_mem_support_cutAt {p' : ι → Prop} [DecidablePred p']
+    {oa rest : OracleComp spec α} {n : ℕ} (h : IsQueryBoundP oa p' n) {p : ι → Prop}
+    [DecidablePred p] {k : ℕ} (hr : rest ∈ support (cutAt p k oa)) :
+    IsQueryBoundP rest p' n := by
+  induction oa using OracleComp.inductionOn generalizing k n with
+  | pure a =>
+      rw [cutAt_pure, mem_support_pure_iff] at hr
+      subst hr
+      exact isQueryBoundP_pure _ _ _
+  | query_bind t ob ih =>
+      have hstep : ∀ k, (∃ u, rest ∈ support (cutAt p k (ob u))) →
+          IsQueryBoundP rest p' n := by
+        rintro k ⟨u, hu⟩
+        rw [isQueryBoundP_query_bind_iff] at h
+        exact (ih u (h.2 u) hu).mono (by split <;> omega)
+      by_cases ht : p t
+      · cases k with
+        | zero =>
+            rw [cutAt_query_bind_zero ht, mem_support_pure_iff] at hr
+            subst hr
+            exact h
+        | succ k =>
+            rw [cutAt_query_bind_succ ht, mem_support_bind_iff] at hr
+            obtain ⟨u, _, hu⟩ := hr
+            exact hstep k ⟨u, hu⟩
+      · rw [cutAt_query_bind_of_not ht, mem_support_bind_iff] at hr
+        obtain ⟨u, _, hu⟩ := hr
+        exact hstep k ⟨u, hu⟩
 
 /-- The cut of a computation run through a stateful handler. If the handler makes one query in
 `p` for each source query in `pₛ` and none for the others, from every state, the run cut before
@@ -307,6 +406,21 @@ theorem cutValue_run_simulateQ (chargedₛ : ιₛ → Prop) [DecidablePred char
         ((implSpec impl₁).statePullback handler) chargedₛ k oa post s :=
   PFunctor.FreeM.wpFoldCut_run_liftM (P := specₛ.toPFunctor) (Q := spec.toPFunctor) handler
     (implSpec impl₀) (implSpec impl) (implSpec impl₁) chargedₛ charged hh k oa post s
+
+/-- The value of a cut of a run through a stateful handler, read from the source computation cut
+as a computation. If the handler makes one charged query for each source query in `chargedₛ` and
+none for the others, from every state, then `impl₀` answers the run of the source cut, and the run
+of what is left is cut before its first charged call. -/
+theorem cutValue_run_simulateQ_eq_wp_cutAt (chargedₛ : ιₛ → Prop) [DecidablePred chargedₛ]
+    (hh : ∀ t s, ((handler t).run s).CallsExactlyP charged (if chargedₛ t then 1 else 0))
+    (k : ℕ) (oa : OracleComp specₛ α) (post : α × σ → ℝ≥0∞) (s : σ) :
+    cutValue impl₀ impl impl₁ charged k ((simulateQ handler oa).run s) post =
+      wp (simulateQ impl₀ ((simulateQ handler (cutAt chargedₛ k oa)).run s)) fun z =>
+        cutValue impl₀ impl impl₁ charged 0 ((simulateQ handler z.1).run z.2) post := by
+  rw [cutValue_eq_wp_simulateQ_cutAt, cutAt_run_simulateQ handler chargedₛ charged hh,
+    simulateQ_bind, wp_bind]
+  exact congrArg (wp _) (funext fun z =>
+    (cutValue_eq_wp_simulateQ_cutAt impl₀ impl impl₁ charged 0 _ post).symm)
 
 end Stateful
 
