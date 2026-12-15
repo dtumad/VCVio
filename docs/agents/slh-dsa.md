@@ -57,6 +57,12 @@ The shared native construction and forgery classification feed two quantitative 
 
 ### Recording oracle answers
 
+`DigestTape.padding` and `AnswerTape.iidTapeList` use `OracleComp.replicate`.
+`ProbComp.map_ofFn_sampleIID` identifies the same draws collected as a tuple and read
+back in order. The distribution of an independent uniform tuple follows from
+`AnswerTape.evalDistEq_answerTape_uniformSample`. The expected cost of reading a prefix
+uses the sum of the probabilities of reaching each position.
+
 For a recorder with extra state, `mem_support_run_simulateQ_of_query_map_eq` drops the
 recording by checking the projection on a single query. To show that a recorder only
 appends to its log, apply `simulateQ_run_preservesInv` to the initial prefix.
