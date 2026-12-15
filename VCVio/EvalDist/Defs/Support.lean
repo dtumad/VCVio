@@ -22,8 +22,8 @@ version for monads whose computations have finitely many possible outputs.
 * `support mx`: the set of possible outputs of `mx`, from `MonadAttach`.
 * `HasEvalFinset m`: the possible outputs of each computation in `m` form a finite set,
   `finSupport mx : Finset α`, when `α` has decidable equality.
-* `allOutputsSatisfy p mx`, `someOutputSatisfies p mx`: every possible output of `mx`, or some
-  possible output, satisfies `p`.
+* `MonadAttach.AllOutputs p mx`, `MonadAttach.SomeOutput p mx`: all or some of the possible
+  outputs of `mx` satisfy `p`.
 * `HasEvalSet.Decidable m`: membership in `support mx` is decidable for every computation in `m`.
 
 ## Main statements
@@ -86,40 +86,6 @@ lemma not_mem_support_of_not_mem_finSupport [MonadAttach m] [HasEvalFinset m] [D
     {mx : m α} {x : α} (h : x ∉ finSupport mx) : x ∉ support mx := by grind
 
 end support
-
-section forall_support
-
-variable {m : Type u → Type v} [MonadAttach m] {α : Type u}
-
-/-- Every possible output of `mx` satisfies `p`: `∀ x ∈ support mx, p x`. This is a statement
-about which outputs can occur, with no probabilities.
-
-For `OracleComp`, see also the structural-recursion variant
-`OracleComp.allOutputsSatisfyWhen` in `VCVio/OracleComp/Traversal.lean`, which is
-parameterized by a set of possible oracle outputs. -/
-def allOutputsSatisfy (p : α → Prop) (mx : m α) : Prop :=
-  ∀ x ∈ support mx, p x
-
-/-- Some possible output of `mx` satisfies `p`: `∃ x ∈ support mx, p x`. -/
-def someOutputSatisfies (p : α → Prop) (mx : m α) : Prop :=
-  ∃ x ∈ support mx, p x
-
-lemma allOutputsSatisfy_iff_forall_support (p : α → Prop) (mx : m α) :
-    allOutputsSatisfy p mx ↔ ∀ x ∈ support mx, p x := Iff.rfl
-
-lemma someOutputSatisfies_iff_exists_support (p : α → Prop) (mx : m α) :
-    someOutputSatisfies p mx ↔ ∃ x ∈ support mx, p x := Iff.rfl
-
-lemma allOutputsSatisfy_mono {p q : α → Prop} (hpq : ∀ a, p a → q a) (mx : m α) :
-    allOutputsSatisfy p mx → allOutputsSatisfy q mx :=
-  fun h x hx => hpq x (h x hx)
-
-lemma someOutputSatisfies_mono {p q : α → Prop} (hpq : ∀ a, p a → q a) (mx : m α) :
-    someOutputSatisfies p mx → someOutputSatisfies q mx := by
-  rintro ⟨x, hx, hpx⟩
-  exact ⟨x, hx, hpq x hpx⟩
-
-end forall_support
 
 variable (p : Prop) [Decidable p]
 
