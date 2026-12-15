@@ -78,6 +78,11 @@ ordinary-execution equality and the distinguishing replay observation together.
 
 ### Possible outputs and `MonadAttach`
 
+A handler can restrict which answers occur. The theorem `MonadHom.support_subset` gives
+`support_simulateQ_subset` directly for the monad morphism `simulateQ' impl`.
+For a stateful implementation, `support_simulateQ_run'_subset` projects away the final state.
+Both inclusions need only `LawfulMonadAttach` on the target monad.
+
 Use `OracleComp.reachableWhen possibleOutputs oa` when possible query responses
 depend on the oracle interface. It is the `Set` view of PolyFun's
 `FreeM.reachableUnder`, obtained by folding the angelic per-operation predicate

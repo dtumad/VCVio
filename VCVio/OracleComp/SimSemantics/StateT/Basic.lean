@@ -11,6 +11,7 @@ public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.SimSemantics.SimulateQ
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public import ToMathlib.Control.StateT
+import PolyFun.Control.Monad.Support.Indexed
 
 /-!
 # Stateful oracle handlers
@@ -22,7 +23,7 @@ the output alone. This file defines combinators that build, combine and restack 
 and proves how a run unfolds under each of them.
 
 The support lemmas need no probability semantics. `OracleComp.support_simulateQ_subset` and its
-stateful versions hold for a handler into any lawful monad with `ExactMonadAttach`, and say that
+stateful versions hold for a handler into any lawful monad with `LawfulMonadAttach`, and say that
 a simulation never returns an output that the original computation cannot return.
 
 ## Main definitions
@@ -368,17 +369,10 @@ variable {α : Type w}
 support: any output reachable after simulation was already reachable in the original computation
 (where oracle queries may return any value). -/
 theorem support_simulateQ_subset
-    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [LawfulMonadAttach n]
     (impl : QueryImpl spec n) (oa : OracleComp spec α) :
-    support (simulateQ impl oa) ⊆ support oa := by
-  induction oa using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t k ih =>
-    intro x hx
-    simp only [simulateQ_bind, simulateQ_spec_query, MonadAttach.support_bind, Set.mem_iUnion,
-      exists_prop] at hx
-    obtain ⟨u, -, hx⟩ := hx
-    exact (mem_support_bind_iff _ _ _).2 ⟨u, mem_support_query t u, ih u hx⟩
+    support (simulateQ impl oa) ⊆ support oa :=
+  (simulateQ' impl).support_subset oa
 
 /-- Simulating an `OracleComp` through an implementation that can give every answer to every
 query keeps the support. `uniformSampleImpl.support_simulateQ` is the case of uniform sampling. -/
@@ -394,32 +388,23 @@ theorem support_simulateQ_of_support_eq_univ
 support: any output reachable after simulation was already reachable in the original computation
 (where oracle queries may return any value). The statement needs no probability interpretation. -/
 theorem support_simulateQ_run'_subset
-    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [LawfulMonadAttach n]
     {σ : Type w}
     (impl : QueryImpl spec (StateT σ n))
     (oa : OracleComp spec α) (s : σ) :
     support ((simulateQ impl oa).run' s) ⊆ support oa := by
-  induction oa using OracleComp.inductionOn generalizing s with
-  | pure x => simp
-  | query_bind t k ih =>
-    intro x hx
-    simp only [simulateQ_bind, simulateQ_spec_query, StateT.run'_eq, StateT.run_bind,
-      MonadAttach.support_map,
-      MonadAttach.support_bind, Set.mem_image, Set.mem_iUnion, exists_prop] at hx ⊢
-    obtain ⟨⟨a, s'⟩, ⟨⟨u, s''⟩, -, hsupp⟩, rfl⟩ := hx
-    refine ⟨u, mem_support_query t u, ih u s'' ?_⟩
-    rw [StateT.run'_eq, MonadAttach.support_map]
-    exact Set.mem_image_of_mem _ hsupp
+  intro a ha
+  rw [StateT.run'_eq] at ha
+  obtain ⟨⟨x, s'⟩, hx, rfl⟩ := LawfulMonadAttach.canReturn_map_imp' ha
+  exact support_simulateQ_subset impl oa (MonadAttach.mem_support_of_run_stateT hx)
 
 /-- If `z` is in the support of a stateful run of `oa`, its output `z.1` is in the support of
 `oa`. -/
 theorem mem_support_of_mem_support_simulateQ_run
-    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [ExactMonadAttach n]
+    {n : Type w → Type _} [Monad n] [LawfulMonad n] [MonadAttach n] [LawfulMonadAttach n]
     {σ : Type w} (impl : QueryImpl spec (StateT σ n)) (oa : OracleComp spec α) (s : σ)
-    {z : α × σ} (hz : z ∈ support ((simulateQ impl oa).run s)) : z.1 ∈ support oa := by
-  apply support_simulateQ_run'_subset impl oa s
-  rw [StateT.run'_eq, MonadAttach.support_map]
-  exact Set.mem_image_of_mem _ hz
+    {z : α × σ} (hz : z ∈ support ((simulateQ impl oa).run s)) : z.1 ∈ support oa :=
+  support_simulateQ_subset impl oa (MonadAttach.mem_support_of_run_stateT hz)
 
 end support_simulateQ_StateT
 
