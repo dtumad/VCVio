@@ -21,9 +21,8 @@ the same file, provides it. Neither notion involves probabilities.
 
 The lemmas assume `[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`. PolyFun's
 `ExactMonadAttach` adds two laws: `pure a` can return `a`, and possible outputs compose along
-`bind`. These laws give the equations below. The file also unfolds `allOutputsSatisfy` and
-`someOutputSatisfies`, the "every output" and "some output" predicates of
-`VCVio/EvalDist/Defs/Support.lean`, through `pure` and `bind`.
+`bind`. These laws give the equations below. PolyFun also supplies the `pure` and `bind`
+equations for `MonadAttach.AllOutputs` and `MonadAttach.SomeOutput`.
 
 ## Main statements
 
