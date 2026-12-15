@@ -40,8 +40,8 @@ A step falls into one of three kinds.
 | Stateful oracle (`NorthStar/StatefulOracle.lean`) | 6 | 0 | 1 |
 | Game hop (`NorthStar/GameHop.lean`) | 4 | 0 | 0 |
 | Interactive protocols (`NorthStar/Protocol.lean`) | 12 | 0 | 2 |
-| Independence and conditioning (`NorthStar/Independence.lean`) | 2 | 0 | 11 |
-| Total | 62 | 2 | 17 |
+| Independence and conditioning (`NorthStar/Independence.lean`) | 5 | 0 | 8 |
+| Total | 65 | 2 | 14 |
 
 The two hints are the parity facts in the step conditions of two loops, whose invariants are
 given in core's form. The gaps come from a few causes, each described in the tier where it
@@ -50,7 +50,6 @@ appears. Those of the first seven tiers are checklist items in Phase A of #1155.
 * Applying a library bound from hypotheses and proving recursions by induction (`Calculation`).
 * Query bounds through a handler, which are not a goal form of `pvcgen` (`StatefulOracle`).
 * Events of simulated `OptionT` runs and the support of an `OptionT` bind (`Protocol`).
-* Splitting a uniform draw on a product, taking a constant out of an expectation, reindexing by a
-  bijection that preserves the uniform law, counting solutions, closing arithmetic in `ℝ≥0∞`, and
-  the freshness of a random-oracle query on the support of an earlier run (`Independence`).
+* Reindexing by a bijection that preserves the uniform law, counting solutions, closing arithmetic
+  in `ℝ≥0∞`, and using freshness on the support of an earlier oracle run (`Independence`).
 -/
