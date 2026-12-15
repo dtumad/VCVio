@@ -35,7 +35,9 @@ For `wp oa f ≤ wp oa g`, `gcongr with x hx` exposes `hx : x ∈ support oa` an
 pointwise obligation `f x ≤ g x`. The unrestricted `wp_mono` theorem remains available as a
 lower-priority fallback. The interpretation uses core `Std.WP.WP.wp` directly, and
 `ExactWPMonad` supplies its exact pure, bind and map equations.
-`wp_eq_lintegral` integrates a measurable assertion in the chosen result space;
+`wp_eq_lintegral` uses `ExpectationWP.algebra_μ_bind_pure` to integrate a measurable assertion
+in the chosen result space. For an event, `prEvent_eq_wp_indicator` specializes
+`ExpectationWP.prEvent_eq_wp` to the indicator of its predicate on program outputs.
 `wp_eq_lintegral_map` observes an arbitrary assertion without requiring a space on hidden results.
 
 Under `open scoped OracleComp.Lower`, `OracleComp.ProgramLogic.wp_eq_wpFold` computes the

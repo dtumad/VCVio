@@ -395,20 +395,11 @@ open scoped Classical in
 lemma prEvent_eq_wp_indicator (oa : OracleComp spec α) (p : α → Prop)
     [DecidablePred p] :
     Pr{let x ← oa}[p x] = wp oa (fun x ↦ if p x then 1 else 0) := by
-  rw [prEvent_eq_evalDist_map]
-  have h := wp_eq_lintegral (p <$> oa) (fun b ↦ if b then 1 else 0) Measurable.of_discrete
+  have h := ExpectationWP.prEvent_eq_wp (p <$> oa) Lean.Order.bot
+  change prEvent (p <$> oa) = wp (p <$> oa) (Set.indicator {True} 1) at h
   rw [wp_map] at h
-  have hi : (fun b : Prop ↦ if b then (1 : ℝ≥0∞) else 0) =
-      ({True} : Set Prop).indicator (fun _ ↦ 1) := by
-    funext b
-    simp only [Set.indicator_apply, Set.mem_singleton_iff, eq_iff_iff, iff_true]
-  calc
-    _ = ∫⁻ b : Prop, (if b then 1 else 0) ∂𝒟[p <$> oa] := by
-      rw [hi, lintegral_indicator_const (measurableSet_singleton True), one_mul]
-    _ = _ := h.symm.trans (by
-      congr 1
-      funext x
-      by_cases hx : p x <;> simp [hx])
+  simpa only [Function.comp_def, Set.indicator_apply, Set.mem_singleton_iff, eq_iff_iff,
+    iff_true, Pi.one_apply] using h
 
 /-- Event probability is WP of its proposition indicator. -/
 lemma prEvent_eq_wp_propInd {ι : Type u} {spec : OracleSpec ι}

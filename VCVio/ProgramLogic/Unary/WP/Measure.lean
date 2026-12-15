@@ -110,13 +110,8 @@ variable [MeasurableSpace α]
 /-- The weakest precondition of a measurable postcondition is its integral against the output
 measure. -/
 theorem wp_eq_lintegral (mx : m α) (post : α → ENNReal) (hpost : Measurable post) :
-    wp mx post Lean.Order.bot = ∫⁻ x, post x ∂𝒟[mx] := by
-  have hf : Measurable (fun x ↦ 𝒟[(pure (post x) : m ENNReal)]) := by
-    simpa only [evalDist_pure, Function.comp_def] using Measure.measurable_dirac.comp hpost
-  change MAlgOrdered.μ (mx >>= fun x ↦ pure (post x)) = _
-  rw [μ_eq_lintegral,
-    lintegral_evalDist_bind mx (fun x ↦ pure (post x)) hf (g := fun y ↦ y) measurable_id]
-  simp
+    wp mx post Lean.Order.bot = ∫⁻ x, post x ∂𝒟[mx] :=
+  algebra_μ_bind_pure mx hpost
 
 /-- A constant postcondition `c` has weakest precondition `c` times the success mass of `mx`. -/
 @[simp]
