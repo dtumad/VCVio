@@ -24,10 +24,9 @@ of a retry loop and its expected number of trials.
 The collision of two uniform draws closes as an average of averages. The rest need a step
 beyond evaluation. Guessing a secret drawn after an opaque adversary bounds an expectation over
 the adversary's output by a bound on every continuation, and then applies the union bound. The
-birthday bound is a library theorem about a logged run, and `pvcgen` applies no `Pr` bound from
-the library. A recursive retry loop needs induction, which a reader supplies; `pvcgen` then has to
-unfold one iteration, which it does not do for a recursive definition, and use the induction
-hypothesis.
+birthday bound is a library theorem about a logged run, and `pvcgen` does not apply that
+bound automatically. For a recursive retry loop, a reader supplies the induction. The
+remaining steps are to unfold one iteration and use the induction hypothesis.
 -/
 
 public section
@@ -46,7 +45,7 @@ example {α : Type} [SampleableType α] [Fintype α] :
 /- gap(pvcgen, 2026-12-03): an adversary that outputs `q` guesses before the secret is drawn
 finds it with probability at most `q / |α|`. `pvcgen` stops at
 `wp adv (fun g => ↑(image g univ).card / card α) ≤ q / card α`. Missing: bounding an expectation
-over an opaque prefix by a bound on every continuation (`prEvent_bind_le_of_forall_le`), and the
+over an opaque prefix by a bound on every continuation (`prEvent_bind_le`), and the
 union bound over the guesses (`SampleableType.prEvent_uniformSample_exists_eq_le`). -/
 example {α : Type} [SampleableType α] [Fintype α] {q : ℕ} (adv : ProbComp (Fin q → α)) :
     Pr{let g ← adv; let s ← $ᵗ α}[∃ i, g i = s] ≤ q / Fintype.card α := by
