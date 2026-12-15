@@ -78,6 +78,10 @@ ordinary-execution equality and the distinguishing replay observation together.
 
 ### Possible outputs and `MonadAttach`
 
+`MonadAttach.AllOutputs p oa` and `MonadAttach.SomeOutput p oa` quantify over the support
+of `oa`. When the allowed answers depend on the query, use `OracleComp.allOutputsSatisfyWhen`
+and `OracleComp.someOutputSatisfiesWhen`.
+
 Use `OracleComp.reachableWhen possibleOutputs oa` when possible query responses
 depend on the oracle interface. It is the `Set` view of PolyFun's
 `FreeM.reachableUnder`, obtained by folding the angelic per-operation predicate

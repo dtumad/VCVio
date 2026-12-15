@@ -21,9 +21,8 @@ the same file, provides it. Neither notion involves probabilities.
 
 The lemmas assume `[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`. PolyFun's
 `ExactMonadAttach` adds two laws: `pure a` can return `a`, and possible outputs compose along
-`bind`. These laws give the equations below. The file also unfolds `allOutputsSatisfy` and
-`someOutputSatisfies`, the "every output" and "some output" predicates of
-`VCVio/EvalDist/Defs/Support.lean`, through `pure` and `bind`.
+`bind`. These laws give the equations below. PolyFun also supplies the `pure` and `bind`
+equations for `MonadAttach.AllOutputs` and `MonadAttach.SomeOutput`.
 
 ## Main statements
 
@@ -105,32 +104,3 @@ lemma finSupport_map [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m] [HasEv
     [DecidableEq α] [DecidableEq β]
     (f : α → β) (mx : m α) : finSupport (f <$> mx) = (finSupport mx).image f := by
   grind [map_eq_bind_pure_comp]
-
-
-section forall_support
-
-variable [LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]
-
-@[simp] lemma allOutputsSatisfy_pure (p : α → Prop) (x : α) :
-    allOutputsSatisfy p (pure x : m α) ↔ p x := by
-  simp [allOutputsSatisfy]
-
-@[simp] lemma someOutputSatisfies_pure (p : α → Prop) (x : α) :
-    someOutputSatisfies p (pure x : m α) ↔ p x := by
-  simp [someOutputSatisfies]
-
-@[simp] lemma allOutputsSatisfy_bind
-    (mx : m α) (my : α → m β) (p : β → Prop) :
-    allOutputsSatisfy p (mx >>= my) ↔
-      allOutputsSatisfy (fun a => allOutputsSatisfy p (my a)) mx := by
-  simp only [allOutputsSatisfy, support_bind]
-  aesop
-
-@[simp] lemma someOutputSatisfies_bind
-    (mx : m α) (my : α → m β) (p : β → Prop) :
-    someOutputSatisfies p (mx >>= my) ↔
-      someOutputSatisfies (fun a => someOutputSatisfies p (my a)) mx := by
-  simp only [someOutputSatisfies, support_bind]
-  aesop
-
-end forall_support
