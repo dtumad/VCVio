@@ -23,15 +23,15 @@ NethermindEth/Foxglove at `e419531`.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Independence and conditioning | 2 | 0 | 11 |
+| Independence and conditioning | 3 | 0 | 10 |
 
-Conditional independence given a fair coin closes, and so does framing a draw that the rest of the
-program ignores. The gaps have four causes.
+Conditional independence given a fair coin closes, as does framing a draw that the rest of
+the program ignores. For a uniform pair, `SampleableType.prEvent_uniformSample_prod` splits
+the event into two draws (`PROD_SPLIT`). The gaps have four causes.
 
-* **Joint laws and products.** `pvcgen` does not split a uniform draw on a product into draws on
-  its coordinates (`SampleableType.uniformSample_prod_eq_bind`; `PROD_SPLIT`). It evaluates the
-  inner probability of an event on a masked value to a constant but does not take the constant out
-  of the expectation over the outer value (`wp_const_mul`; `PROD_UNSPLIT`). It reindexes a sum
+* **Joint laws and products.** `pvcgen` evaluates the inner probability of an event on a masked
+  value to a constant but does not take the constant out of the expectation over the outer
+  value (`wp_const_mul`, `PROD_UNSPLIT`). It reindexes a sum
   along a bijection only when the summand applies that bijection to the index. So it misses the
   bijection of a pair of draws in the joint law of a one-time pad, and the swap that makes a
   rejection sampler symmetric (`C_TRANSF`).
@@ -86,14 +86,10 @@ example (n : ℕ) (mx : ProbComp (BitVec n)) (p q : BitVec n → Prop) :
   funext m
   split_ifs with h <;> simp [h]
 
-/- gap(pvcgen, 2026-12-08): the coordinates of a uniform pair are independent. Missing: splitting
-the draw on the product into draws on its coordinates (`SampleableType.uniformSample_prod_eq_bind`),
-after which `pvcgen` closes the goal. Rule: `PROD_SPLIT`. -/
+/-- The coordinates of a uniform pair are independent. -/
 example {α β : Type} [SampleableType α] [SampleableType β] (p : α → Prop) (q : β → Prop) :
     Pr{let z ← $ᵗ (α × β)}[p z.1 ∧ q z.2] =
       Pr{let a ← $ᵗ α}[p a] * Pr{let b ← $ᵗ β}[q b] := by
-  fail_if_success (pvcgen; done)
-  rw [SampleableType.uniformSample_prod_eq_bind]
   pvcgen
 
 /- gap(pvcgen, 2026-12-08): the same for a mask drawn uniformly from an additive group. Missing: as

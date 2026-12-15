@@ -120,6 +120,14 @@ before generating the remaining subgoals.
 
 ### Quantitative VCGen (`pvcgen`)
 
+`pvcgen` and `pvcgen compute` try a continuation bound from the context before evaluating
+a draw. They also recognize the support characterization of a positive optional event and
+the probability-one rule for an optional simulation from a sampled state, including a
+prefix lifted into `OptionT` by `OptionT.prEvent_liftM_bind_mk`. When the direct
+rule leaves a premise, evaluation continues from the original goal. An event on a uniform
+pair splits into two draws by `SampleableType.prEvent_uniformSample_prod` in the tactic's
+`pvcgen_events` simp set.
+
 `pvcgen` is the primary unary tactic for new proofs. It accepts `Triple` goals, raw `wp` bounds,
 probability goals and support goals, and puts each into a form that core `Std.WP` handles: a
 triple for core `vcgen`, a `wp` of the necessary reading, or an expectation for the exact `wp`

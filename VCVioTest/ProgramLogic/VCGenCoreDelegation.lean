@@ -280,6 +280,27 @@ example (t : spec.Domain) (P : spec.Range t → Prop) (u : spec.Range t) (hu : P
     ∃ v ∈ support (query t : OracleComp spec _), P v := by
   pvcgen
 
+/-! ## Bounds before evaluation -/
+
+/-- A continuation only has to meet its bound on values the first draw can return. -/
+example {α β : Type} (mx : ProbComp α) (f : α → ProbComp β) (p : α → β → Prop)
+    (ε : ℝ≥0∞) (h : ∀ a ∈ support mx, Pr{let b ← f a}[p a b] ≤ ε) :
+    Pr{let a ← mx; let b ← f a}[p a b] ≤ ε := by
+  pvcgen compute
+
+/-- An average can meet a bound that one of the two branches exceeds. -/
+example : Pr{let b ← $ᵗ Bool; let c ← pure b}[c = true] ≤ 2⁻¹ := by
+  pvcgen
+
+/-- info: Try this:
+
+  [apply] pvcgen compute -/
+#guard_msgs in
+example {α β : Type} [SampleableType α] (f : α → ProbComp β) (p : β → Prop)
+    (ε : ℝ≥0∞) (h : ∀ a, Pr{let x ← f a}[p x] ≤ ε) :
+    Pr{let a ← $ᵗ α; let x ← f a}[p x] ≤ ε := by
+  pvcgen?
+
 /-! ## Cost
 
 A route starts only when its first step applies to the goal, so a goal to which no route applies
