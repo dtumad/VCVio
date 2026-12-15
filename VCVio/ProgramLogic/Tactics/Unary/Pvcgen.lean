@@ -14,6 +14,7 @@ public import VCVio.ProgramLogic.Unary.WP.Run
 public import ToMathlib.Tactic.Simproc.ReindexSum
 public import VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr
 public import VCVio.OracleComp.SimSemantics.Append.Core
+import VCVio.OracleComp.SimSemantics.StateT.Measure
 public meta import VCVio.ProgramLogic.Tactics.Common.Core
 public meta import VCVio.ProgramLogic.Tactics.Common.Suggestions
 public meta import Lean.Elab.Tactic.VCGen.Frontend
@@ -26,8 +27,12 @@ core `Std.WP` handles, and then using core's tools: core `vcgen` with the specif
 lower reading (`VCVio.ProgramLogic.Unary.WP.LowerSpecs`), and the exact `wp` equations of the
 interpretation. It keeps no rule registry and no stepper of its own.
 
-Each goal takes the first of these routes that closes it, in this order, except that a comparison
-of two expectations tries `compute` before `pointwise` and `lower`:
+Before expanding an average, `pvcgen` checks for a bound on the continuation in context.
+Before lowering an optional event it tries the support laws for positive probability and
+zero or full mass. These shortcuts replay with `pvcgen compute`.
+
+Each remaining goal takes the first route that closes it, in this order. A comparison of
+two expectations tries `compute` before `pointwise` and `lower`:
 
 * **`support`.** `∀ x ∈ support oa, p x`, or the same over `finSupport oa`, is `wp oa p ⊥` in the
   necessary reading (`OracleComp.Necessary.wp_iff_forall_support`), and so are
@@ -1036,13 +1041,58 @@ by the reverse laws. -/
 def toPrEvent : TacticM Unit := do
   evalTactic (← `(tactic| all_goals try simp only [wp_to_prEvent] at *))
 
+/-- Reduce a zero or one probability goal for an optional event to a support guarantee.
+Initialization can be inside the wrapper or lifted into `OptionT`. -/
+def certainEvent (event bound : Expr) (lower : Bool) : TacticM Bool := do
+  unless bound.isAppOfArity ``OfNat.ofNat 3 &&
+      event.isAppOf ``prEvent && event.containsConst (· == ``OptionT) do return false
+  if !lower && bound.getArg! 1 == mkRawNatLit 0 then
+    return ← closes (evalTactic (← `(tactic| first
+      | (apply OptionT.prEvent_mk_run'_eq_zero_of_forall_none; assumption)
+      | (apply OptionT.prEvent_mk_simulateQ_run'_eq_zero_of_support; assumption))))
+  unless bound.getArg! 1 == mkRawNatLit 1 do return false
+  closes do
+    if lower then evalTactic (← `(tactic| refine le_of_eq (Eq.symm ?_)))
+    if event.appArg!.isAppOf ``Bind.bind then
+      evalTactic (← `(tactic| rw [OptionT.prEvent_liftM_bind_mk]))
+    evalTactic (← `(tactic|
+      first
+      | (apply OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support; assumption)
+      | (apply OptionT.prEvent_mk_run'_eq_one_of_forall_isSome; assumption)))
+
+/-- Try a bound already in context before expanding averages, and support facts before
+lowering an optional event to an expectation. Keep the original goal on failure. -/
+def directEvent : TacticM Bool := do
+  let goal ← instantiateMVars (← getMainTarget)
+  match_expr goal with
+  | LE.le _ _ lhs rhs =>
+    if lhs.isAppOf ``prEvent && lhs.appArg!.isAppOf ``Bind.bind then
+      if ← closes (evalTactic (← `(tactic| first
+        | (apply prEvent_bind_le; assumption)
+        | (apply prEvent_bind_le_of_support; assumption)))) then return true
+      unless lhs.containsConst (· == ``Exists) do return false
+      return ← closes (evalTactic (← `(tactic|
+        apply prEvent_bind_le; intro g;
+        simpa only [Fintype.card_fin] using SampleableType.prEvent_uniformSample_exists_eq_le g)))
+    certainEvent rhs lhs true
+  | Iff lhs _ =>
+    if lhs.isAppOf ``LT.lt && lhs.appArg!.isAppOf ``prEvent then
+      return ← closes (evalTactic (← `(tactic|
+        exact OracleComp.OptionT.prEvent_mk_pos_iff _ _)))
+    return false
+  | Eq _ lhs rhs => certainEvent lhs rhs false
+  | _ => return false
+
 /-- `pvcgen` on the main goal. With a route, only that route is tried, and it must close the
 goal. Returns the replay text of the route that closed the goal, if one did. When no route closes
 the goal, it leaves the state of the first route that left one, the verification conditions of
 the `support` route or the evaluation of the `compute` route, read as events (`toPrEvent`). After
-the `support` route leaves conditions, only the finishing `simp` on the goal as stated is tried. -/
+the `support` route leaves conditions, the only other attempt is the finishing `simp`
+on the goal as stated. -/
 def runOnMain (route? : Option Route) (inv? : Option Term) (args : Args) :
     TacticM (Option String) := do
+  if inv?.isNone && (route?.isNone || route? == some .compute) then
+    if ← directEvent then return some "pvcgen compute"
   events
   normalize args
   if (← getGoals).isEmpty then return some "pvcgen"
@@ -1120,7 +1170,12 @@ syntax pvcgenArgs := " [" withoutPosition((Lean.Parser.Tactic.simpStar <|>
 bound `pre ≤ wp oa post`, a goal about event probabilities such as `Pr{let x ← oa}[p x] = 1`,
 `r ≤ Pr{let x ← oa}[p x]`, an equality of two events or `oa =ᵈ ob`, or a support goal
 `∀ x ∈ support oa, p x`. It hands the goal to core `vcgen`, as a triple or in the necessary reading,
-or evaluates it with the exact `wp` equations. Each goal takes the first of these routes that closes
+or evaluates it with the exact `wp` equations. Before expanding an average, `pvcgen` checks
+for a bound on the continuation in context.
+Before lowering an optional event it tries the support laws for positive probability and
+zero or full mass. These shortcuts replay with `pvcgen compute`.
+
+Each remaining goal takes the first of these routes that closes
 it, in this order, except that a comparison of two expectations tries `compute` before `pointwise`
 and `lower`:
 

@@ -19,15 +19,13 @@ of a retry loop and its expected number of trials.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Calculation | 1 | 0 | 4 |
+| Calculation | 2 | 0 | 3 |
 
-The collision of two uniform draws closes as an average of averages. The rest need a step
-beyond evaluation. Guessing a secret drawn after an opaque adversary bounds an expectation over
-the adversary's output by a bound on every continuation, and then applies the union bound. The
-birthday bound is a library theorem about a logged run, and `pvcgen` applies no `Pr` bound from
-the library. A recursive retry loop needs induction, which a reader supplies; `pvcgen` then has to
-unfold one iteration, which it does not do for a recursive definition, and use the induction
-hypothesis.
+The collision of two uniform draws closes as an average of averages. For a secret drawn
+after an adversary produces its guesses, `pvcgen` applies the union bound for every possible
+list of guesses. The birthday bound for a logged run still needs an explicit lemma.
+For a recursive retry loop, a reader supplies the induction. The
+remaining steps are to unfold one iteration and use the induction hypothesis.
 -/
 
 public section
@@ -43,16 +41,10 @@ example {α : Type} [SampleableType α] [Fintype α] :
     Pr{let x ← $ᵗ α; let y ← $ᵗ α}[x = y] = (Fintype.card α : ℝ≥0∞)⁻¹ := by
   pvcgen
 
-/- gap(pvcgen, 2026-12-03): an adversary that outputs `q` guesses before the secret is drawn
-finds it with probability at most `q / |α|`. `pvcgen` stops at
-`wp adv (fun g => ↑(image g univ).card / card α) ≤ q / card α`. Missing: bounding an expectation
-over an opaque prefix by a bound on every continuation (`prEvent_bind_le_of_forall_le`), and the
-union bound over the guesses (`SampleableType.prEvent_uniformSample_exists_eq_le`). -/
+/-- A secret drawn after the guesses matches one with probability at most the union bound. -/
 example {α : Type} [SampleableType α] [Fintype α] {q : ℕ} (adv : ProbComp (Fin q → α)) :
     Pr{let g ← adv; let s ← $ᵗ α}[∃ i, g i = s] ≤ q / Fintype.card α := by
-  fail_if_success (pvcgen; done)
-  refine prEvent_bind_le fun g => ?_
-  simpa using SampleableType.prEvent_uniformSample_exists_eq_le g
+  pvcgen
 
 /- gap(pvcgen, 2026-12-02): the birthday bound. A computation making at most `q` queries to
 uniform oracles sees two distinct inputs with equal answers in its log with probability at most

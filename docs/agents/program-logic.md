@@ -120,6 +120,16 @@ before generating the remaining subgoals.
 
 ### Quantitative VCGen (`pvcgen`)
 
+`pvcgen` and `pvcgen compute` try a continuation bound from the context before evaluating
+a draw. For a list of guesses indexed by `Fin q` followed by an independent uniform secret,
+the union bound gives `q / Fintype.card α`.
+
+For an optional run, both tactics recognize the support criterion for a positive event.
+An all-rejecting or always-successful program at a fixed state has mass zero or one.
+A support guarantee also proves that an event holds surely from a sampled state, even
+when the prefix lifts into `OptionT` by `OptionT.prEvent_liftM_bind_mk`. When a direct rule
+leaves a premise, evaluation continues from the original goal.
+
 `pvcgen` is the primary unary tactic for new proofs. It accepts `Triple` goals, raw `wp` bounds,
 probability goals and support goals, and puts each into a form that core `Std.WP` handles: a
 triple for core `vcgen`, a `wp` of the necessary reading, or an expectation for the exact `wp`
