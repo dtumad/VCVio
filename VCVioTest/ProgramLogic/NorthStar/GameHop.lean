@@ -17,15 +17,14 @@ through a bijection, and one step of a hybrid argument.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Game hop | 4 | 0 | 0 |
+| Game hop | 3 | 1 | 0 |
 
 A hypothesis `oa =ᵈ oa'` is an equality of every expectation of `oa` and `oa'`
 (`evalDistEq_iff_forall_wp_eq`), so replacing a subcomputation, and each step of a hybrid,
 closes by rewriting the expectations of the two sides. A re-randomization leaves the two averages
 over the key, which the finish reindexes along the bijection `k ↦ m ^^^ k`
-(`reindexTsum`). For identical until bad, `pvcgen` takes the complement of the premise
-of the hypothesis `∀ x, x ≠ x₀ → f x = g x` as the bad event, bounds the first event by the
-second plus the bad one (`prEvent_le_prEvent_add_prEvent_of_imp`), and evaluates the bad event.
+(`reindexTsum`). For identical until bad, the proof names `x = x₀` in
+`prEvent_le_prEvent_add_prEvent_of_imp` and `pvcgen` evaluates its probability.
 -/
 
 public section
@@ -41,7 +40,11 @@ example {α : Type} [SampleableType α] [Fintype α] (x₀ : α) (f g : α → B
     (h : ∀ x, x ≠ x₀ → f x = g x) :
     Pr{let x ← $ᵗ α}[f x = true] ≤
       Pr{let x ← $ᵗ α}[g x = true] + (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  pvcgen
+  refine (prEvent_le_prEvent_add_prEvent_of_imp _ (r := fun x => x = x₀) ?_).trans
+    (add_le_add le_rfl ?_)
+  · intro x hx hne
+    rwa [← h x hne]
+  · pvcgen
 
 /-- A subcomputation equal in distribution may replace another. -/
 example {α β : Type} (oa oa' : ProbComp α) (f : α → ProbComp β) (q : β → Prop)

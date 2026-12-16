@@ -66,19 +66,19 @@ example (x : α) (xs : List α) (f : α → OracleComp spec β)
     (pre : ℝ≥0∞) (post : List β → ℝ≥0∞)
     (h : pre ≤ wp⟦f x⟧(fun y => wp⟦xs.mapM f⟧(fun ys => post (y :: ys)))) :
     ⦃ pre ⦄ (x :: xs).mapM f ⦃ post ⦄ := by
-  pvcgen
+  pvcgen compute
 
 example (x : α) (xs : List α) (f : β → α → OracleComp spec β)
     (init : β) (pre : ℝ≥0∞) (post : β → ℝ≥0∞)
     (h : pre ≤ wp⟦f init x⟧(fun s => wp⟦xs.foldlM f s⟧post)) :
     ⦃ pre ⦄ (x :: xs).foldlM f init ⦃ post ⦄ := by
-  pvcgen
+  pvcgen compute
 
 /-! ## Exhaustive drivers
 
 Core `vcgen` decomposes binds, conditionals and matchers and applies the triples in the local
 context. `pvcgen` hands the same triples to core `vcgen`, lowers probability goals to triples
-first, and finds a `List.foldlM` invariant in the postcondition or the context. `pvcgen?` names
+first, and accepts a `List.foldlM` invariant with `pvcgen inv I`. `pvcgen?` names
 the route that closed the goal. -/
 
 example {oa : OracleComp spec α} {ob : α → OracleComp spec β}
@@ -163,11 +163,11 @@ example {σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ :
     {I : σ → ℝ≥0∞}
     (hstep : ∀ s x, x ∈ l → ⦃ I s ⦄ f s x ⦃ I ⦄) :
     ⦃ I s₀ ⦄ l.foldlM f s₀ ⦃ I ⦄ := by
-  pvcgen
+  pvcgen inv (fun _ _ s => I s)
 
 example {f : α → OracleComp spec β} {l : List α} {I : ℝ≥0∞} :
     ⦃ I ⦄ l.mapM f ⦃ fun _ => I ⦄ := by
-  pvcgen
+  pvcgen compute
 
 /-! ### `pvcgen using cut` and `pvcgen inv I` driver variants -/
 
@@ -181,7 +181,7 @@ example {oa : OracleComp spec α} {f : α → OracleComp spec β}
   vcstep using cut
   · exact hoa
   · intro x
-    pvcgen using cut2
+    pvcgen [hf, hg] using cut2
 
 example {σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ : σ}
     {I : σ → ℝ≥0∞} {pre : ℝ≥0∞} {post : σ → ℝ≥0∞}

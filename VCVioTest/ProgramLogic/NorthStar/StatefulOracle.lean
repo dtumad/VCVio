@@ -21,11 +21,11 @@ handler.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Stateful oracle | 6 | 0 | 1 |
+| Stateful oracle | 5 | 1 | 1 |
 
 A run `(simulateQ impl oa).run s` of a concrete program under a standard handler unfolds into
 closed arithmetic, which `pvcgen` closes. When a cache lookup depends on whether two queries of
-the program are equal, `pvcgen` splits on their equality. A fact about a handler for every program
+the program are equal, split on their equality first. A fact about a handler for every program
 goes through the library's equation for the whole run (`VCVio.ProgramLogic.Unary.HandlerRuns`): a
 logged run is the program, and a lazy random oracle is a table sampled up front. The gap is a query
 bound, which is not a goal form of `pvcgen`.
@@ -48,13 +48,16 @@ example {D R : Type} [DecidableEq D] [SampleableType R] (d : D) :
           pure (u, v))).run' ∅}[z.1 = z.2] = 1 := by
   pvcgen
 
-/-- With a query at `d'` in between, the second lookup at `d` depends on whether `d' = d`; `pvcgen`
-splits on it. -/
+/-- A query at `d'` in between requires the two cases of `d' = d`. -/
 example {D R : Type} [DecidableEq D] [SampleableType R] (d d' : D) :
     Pr{let z ← (simulateQ (D →ₒ R).randomOracle
       (do let u ← query (spec := D →ₒ R) d; let _ ← query (spec := D →ₒ R) d'
           let w ← query (spec := D →ₒ R) d; pure (u, w))).run' ∅}[z.1 = z.2] = 1 := by
-  pvcgen
+  rcases eq_or_ne d' d with h | h
+  · subst h
+    pvcgen
+  · have h' := Ne.symm h
+    pvcgen
 
 example {D R : Type} [DecidableEq D] [SampleableType R] (d : D) (u : R)
     (c : (D →ₒ R).QueryCache) (hc : c d = some u) :

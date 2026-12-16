@@ -17,10 +17,9 @@ in a tactic is elaborated again by every call; and a set names its lemmas once, 
 the namespaces open where `pvcgen` runs. The lemmas are registered in
 `VCVio.ProgramLogic.Tactics.Unary.Pvcgen`, beside the steps that use them.
 
-While `pvcgen` runs, the lemmas of `pvcgen_simp` are in the default simp set, as if each call had
-registered them with `attribute [local simp]`: in its finishing step, in the comparison of
-postconditions and in the `programs` route. An equation that should not be a global `@[simp]`
-lemma, because it changes a normal form that other proofs rely on, can be registered there.
+`pvcgen_simp` holds equations that change a normal form other proofs rely on. The finish,
+the comparison of postconditions and the `programs` route name the set in their `simp` calls.
+Use `attribute [-pvcgen_simp] lemma in` to omit one such equation locally.
 
 `pvcgen_events` holds the laws of events that `pvcgen` applies to the goal and the hypotheses
 before routing, such as the complement of an event. `pvcgen_optionT` reads the event of an
@@ -39,7 +38,7 @@ effect in the file that declares it.
 
 public section
 
-/-- Program equations that `pvcgen` adds to the default simp set in its finishing steps. -/
+/-- Program equations that `pvcgen` uses alongside the default simp set in its finishing steps. -/
 register_simp_attr pvcgen_simp
 
 /-- Laws of events that `pvcgen` applies to the goal and the hypotheses before routing. -/
