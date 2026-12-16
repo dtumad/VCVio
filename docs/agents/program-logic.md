@@ -229,8 +229,10 @@ only when it mentions `simulateQ`.
    after a conditional is proved once (`vcgen +jp`), under the disjunction of the branches that
    reach it: `n` conditionals in sequence leave one condition with `n` disjunctions, not `2ⁿ`
    conditions. Core `vcgen` shares that code only for a precondition `⊤`, which every support goal
-   has and a probability goal does not, so the other routes still step each branch to the end. The
-   finish closes the conditions it can, and `grind` those that remain: it splits the disjunctions
+   has. Under uniform answer measures, `pvcgen` tries `OracleComp.prEvent_eq_one_iff` on an
+   event of probability one whose program has a shared continuation. This gives the same
+   precondition `⊤`. If the support proof fails, the quantitative routes still see the original
+   event. The finish closes the conditions it can, and `grind` those that remain: it splits the disjunctions
    as it needs them, and instantiates hypotheses about the support of a sub-program. If some are
    still open, `pvcgen` tries no later route, since the finish
    has already simplified each condition, and runs only the finishing `simp` once on the goal as

@@ -166,6 +166,35 @@ example (c : ℕ → Bool) (x : ℕ) :
       return s : ProbComp ℕ), x ≤ r := by
   pvcgen
 
+/- The probability-one form has the same shared continuation. -/
+example (c : ℕ → Bool) (x : ℕ) :
+    Pr{let r ← (do
+      let mut s := x
+      if c 0 then s := s + 1
+      if c 1 then s := s + 2
+      if c 2 then s := s + 3
+      if c 3 then s := s + 4
+      if c 4 then s := s + 5
+      if c 5 then s := s + 6
+      if c 6 then s := s + 7
+      if c 7 then s := s + 8
+      if c 8 then s := s + 9
+      if c 9 then s := s + 10
+      if c 10 then s := s + 11
+      if c 11 then s := s + 12
+      return s : ProbComp ℕ)}[x ≤ r] = 1 := by
+  pvcgen
+
+/- A quantitative hypothesis can finish the original event if the support proof stops. -/
+example (c : Bool) (oa : ℕ → ProbComp ℕ) (p : ℕ → Prop)
+    (h : ∀ s, Pr{let r ← oa s}[p r] = 1) :
+    Pr{let r ← (do
+      let mut s := 0
+      if c then s := 1
+      oa s : ProbComp ℕ)}[p r] = 1 := by
+  fail_if_success pvcgen support
+  pvcgen
+
 end Conditionals
 
 /-! ## Honest executions -/
