@@ -1,0 +1,82 @@
+tier,ordinal,base_line,effort,task,base_route,three_route,pending_route,combined_route,hb_436,hb_early,hb_base,hb_three,hb_pending,hb_combined,hb_existing_proof,base_core_calls,base_core_hb
+Calculation,1,42,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,1679,1213,1213,1214,1211,1211,1214,0,0
+Calculation,2,51,2,Hit one of a bounded list of guesses,left,left,left,left,4801,3165,3165,3206,3158,3202,1094,0,0
+Calculation,3,62,1,Apply the birthday bound,left,left,left,left,11549,9312,9312,9427,9305,9429,7,0,0
+Calculation,4,94,3,Retry probability,left,left,left,left,709,501,502,502,497,497,836,0,0
+Calculation,5,104,3,Expected number of trials,left,left,left,left,320,218,219,219,218,218,450,0,0
+Expectation,1,42,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,80,58,58,58,54,54,58,0,0
+Expectation,2,45,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,86,64,64,64,70,70,64,0,0
+Expectation,3,49,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,86,64,64,64,66,66,64,0,0
+Expectation,4,55,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,332,253,253,253,235,235,253,0,0
+Expectation,5,59,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,336,234,234,234,231,231,234,0,0
+Expectation,6,63,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,245,177,177,177,175,175,177,0,0
+Expectation,7,69,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,1776,1599,1599,1653,1599,1653,1597,0,0
+Expectation,8,73,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,2179,1860,1860,1917,1861,1917,1861,0,0
+Expectation,9,77,,,pvcgen,pvcgen,pvcgen,pvcgen,24,19,19,19,19,19,19,0,0
+Expectation,10,81,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,2167,1768,1768,40,1764,41,1766,0,0
+Expectation,11,86,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,1281,1068,1068,1069,1066,1066,1069,0,0
+GameHop,1,40,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,2721,2085,2086,2211,2082,2207,2086,0,0
+GameHop,2,47,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,643,468,468,468,466,466,468,0,0
+GameHop,3,53,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,1060,937,937,938,933,934,937,0,0
+GameHop,4,60,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,834,635,636,635,633,633,636,0,0
+Independence,1,66,3,Reindex a pair by XOR,left,left,left,left,2279,2046,2047,2047,2041,2041,219,0,0
+Independence,2,79,2,One-time pad and plaintext,left,left,pvcgen compute,pvcgen compute,1713,1444,1444,1444,1403,1403,1613,0,0
+Independence,3,92,1,Split a uniform pair,left,left,pvcgen compute,pvcgen compute,3903,2545,2545,2545,266,266,347,0,0
+Independence,4,101,2,Independent additive mask,left,left,pvcgen compute,pvcgen compute,2037,1428,1428,1428,1392,1392,1723,0,0
+Independence,5,118,3,Count preimages of an affine hash,left,left,left,left,5711,4890,4890,4890,4887,4887,1665,0,0
+Independence,6,144,2,Affine collision probability,left,left,left,left,2031,1727,1727,1727,1725,1725,1854,0,0
+Independence,7,156,3,Predict a second tag,left,left,left,left,7344,6195,6195,6195,6267,6267,2223,0,0
+Independence,8,171,2,Uniform conditioning,left,left,left,left,1848,1395,1395,1395,1392,1392,1522,0,0
+Independence,9,192,3,Symmetry of rejection sampling,left,left,left,left,824,611,611,611,602,602,3404,0,0
+Independence,10,216,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,4433,3994,3994,3994,3899,3899,3995,0,0
+Independence,11,226,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,1189,969,969,969,923,923,970,0,0
+Independence,12,239,2,One fresh random-oracle point,left,left,left,left,10699,9156,9156,9156,9328,9328,11904,0,0
+Independence,13,260,2,Two fresh random-oracle points,left,left,left,left,26774,22070,22071,22071,22075,22075,12880,0,0
+OneSample,1,39,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,224,195,196,196,196,196,196,1,155
+OneSample,2,42,,,pvcgen lower,pvcgen lower,pvcgen lower,pvcgen lower,734,588,588,588,588,588,588,2,254
+OneSample,3,47,,,pvcgen lower,pvcgen lower,pvcgen lower,pvcgen lower,905,754,754,754,754,754,755,2,258
+OneSample,4,51,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,400,291,291,291,291,291,292,1,72
+OneSample,5,56,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,506,401,402,402,400,400,402,0,0
+OneSample,6,60,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,361,264,264,264,263,263,264,0,0
+OneSample,7,63,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,303,240,240,310,238,308,240,0,0
+OneSample,8,66,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,420,318,319,318,319,319,319,0,0
+OneSample,9,69,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,1174,1072,1072,1070,1071,1071,1071,0,0
+OneSample,10,74,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,520,413,413,413,412,412,413,0,0
+OneSample,11,82,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,748,695,695,696,694,694,695,0,0
+OneSample,12,90,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,645,624,624,624,622,622,624,0,0
+Protocol,1,64,1,Acceptance from support,left,left,left,left,4013,3453,3454,3454,3446,3446,4,0,0
+Protocol,2,74,2,Acceptance with a sampled state,left,left,left,left,4270,3759,3759,3759,3748,3748,612,0,0
+Protocol,3,90,2,Two-stage acceptance,left,left,left,left,6211,5651,5651,5651,5626,5626,883,0,0
+Protocol,4,117,2,Support of sequential optional programs,left,pvcgen support,left,pvcgen support,7621,4927,5248,6605,5265,6601,121,1,193
+Protocol,5,134,1,All runs reject,left,left,left,left,3529,3093,3094,3091,3093,3088,125,0,0
+Protocol,6,150,1,No run rejects,left,left,left,left,2859,2464,2460,2464,2458,2457,130,0,0
+Protocol,7,170,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,674,504,504,505,503,503,505,0,0
+Protocol,8,179,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,856,660,661,660,658,659,661,0,0
+Protocol,9,188,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,1409,1118,1117,1118,1117,1116,1118,0,0
+Protocol,10,197,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,1627,1359,1360,1360,1356,1356,1361,0,0
+Protocol,11,208,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,670,500,500,500,499,500,500,0,0
+Protocol,12,219,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,2246,1840,1837,45,1833,45,1836,0,0
+Protocol,13,227,1,Uniform challenge bound,left,pvcgen compute,left,pvcgen compute,2167,1469,1470,41,1459,41,357,0,0
+Protocol,14,236,1,Witness for positive acceptance,left,left,left,left,1254,1074,1074,1075,1074,1074,14,0,0
+StatefulOracle,1,45,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,2057,1769,1769,1769,1770,1770,1770,1,111
+StatefulOracle,2,53,,,pvcgen,pvcgen,pvcgen,pvcgen,22191,19324,19325,19325,19320,19320,19326,3,338
+StatefulOracle,3,59,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,1241,1035,1035,1035,1035,1035,1037,1,118
+StatefulOracle,4,68,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,797,568,568,568,566,566,568,0,0
+StatefulOracle,5,74,,,pvcgen programs,pvcgen programs,pvcgen programs,pvcgen programs,6482,4349,4349,4350,4343,4343,4344,0,0
+StatefulOracle,6,85,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,2441,1639,1639,1639,1638,1638,1639,0,0
+StatefulOracle,7,101,2,Preserve the query budget under a handler,left,left,left,left,245,159,159,159,159,159,5,0,0
+Structure,1,38,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,222,138,139,139,139,139,139,1,96
+Structure,2,41,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,256,173,173,173,173,173,174,1,126
+Structure,3,45,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,249,167,167,167,167,167,168,1,122
+Structure,4,48,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,535,168,168,168,168,168,169,1,122
+Structure,5,51,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,675,352,352,352,352,352,352,1,145
+Structure,6,56,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,226,143,143,143,143,143,144,1,95
+Structure,7,64,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,493,426,427,427,427,427,427,1,230
+Structure,8,67,2,Loop parity,left,left,left,left,4202,2144,2144,2144,2140,2140,3546,1,255
+Structure,9,79,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,589,273,273,273,273,274,274,1,219
+Structure,10,84,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,815,622,622,622,621,621,621,0,0
+Structure,11,89,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,604,481,481,481,482,482,481,1,333
+Structure,12,94,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,782,660,660,660,660,660,660,1,507
+Structure,13,99,,,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,pvcgen pointwise,538,410,410,410,410,410,410,1,257
+Structure,14,103,,,pvcgen compute,pvcgen compute,pvcgen compute,pvcgen compute,1940,1522,1522,1522,1520,1520,1519,1,133
+Structure,15,109,2,Stateful loop parity,left,left,left,left,5438,3239,3239,3239,3234,3234,4145,1,631
