@@ -224,13 +224,16 @@ only when it mentions `simulateQ`.
    program it has no rule for, the route replaces the program by its support, as `Spec.ofSupport`
    would: it introduces the output, named after the program's bound variable, and its support
    hypothesis, inaccessible; splits the result of an `OptionT` or `ExceptT` program by its
-   constructors; and runs `vcgen` again. A specification passed as an argument, such as
+   constructors, simplifies `pushOption` or `pushExcept` on each constructor and runs `vcgen`
+   again. A specification passed as an argument, such as
    `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The code
    after a conditional is proved once (`vcgen +jp`), under the disjunction of the branches that
    reach it: `n` conditionals in sequence leave one condition with `n` disjunctions, not `2ⁿ`
    conditions. Core `vcgen` shares that code only for a precondition `⊤`, which every support goal
-   has and a probability goal does not, so the other routes still step each branch to the end. The
-   finish closes the conditions it can, and `grind` those that remain: it splits the disjunctions
+   has. Under uniform answer measures, `pvcgen` tries `OracleComp.prEvent_eq_one_iff` on an
+   event of probability one whose program has a shared continuation. This gives the same
+   precondition `⊤`. If the support proof fails, the quantitative routes still see the original
+   event. The finish closes the conditions it can, and `grind` those that remain: it splits the disjunctions
    as it needs them, and instantiates hypotheses about the support of a sub-program. If some are
    still open, `pvcgen` tries no later route, since the finish
    has already simplified each condition, and runs only the finishing `simp` once on the goal as
@@ -256,7 +259,10 @@ only when it mentions `simulateQ`.
    the pointwise rules (`OracleComp.Lower.Pointwise`), which descend through every draw.
 4. `lower`: `r ≤ Pr{…}[…]` as a triple, stepped with the exact rules, which keep the value of a
    fractional event.
-5. `compute`: every event as an expectation (`prEvent_eq_wp`), evaluated by the `ExactWPMonad`
+5. `compute` first tries a bound on every continuation from the context, including one
+   restricted to the support of the first draw. This keeps the bound visible before a uniform
+   draw becomes an average. Otherwise it reads every event as an expectation
+   (`prEvent_eq_wp`), evaluated by the `ExactWPMonad`
    equations and the oracle, loop and simulation equations of `Unary/HoareTriple.lean` and
    `Unary/SimulateQ.lean`, uniform draws as finite averages. The goal is evaluated once, and both
    the finishing `simp` and the comparison start from that evaluation. A comparison of two

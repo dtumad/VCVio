@@ -251,4 +251,19 @@ example (oa : ProbComp α) (p : α → Prop) (r : ℝ≥0∞) (h : r ≤ Pr{let 
 
 end Leftover
 
+/-! ## Bounds before evaluating a draw -/
+
+/-- The bound need only hold on reachable inputs. -/
+theorem continuation_mem {α β : Type} (init : ProbComp α) (f : α → ProbComp β)
+    (p : β → Prop) (r : ℝ≥0∞) (h : ∀ a ∈ support init, Pr{let b ← f a}[p b] ≤ r) :
+    Pr{let a ← init; let b ← f a}[p b] ≤ r := by
+  pvcgen compute
+
+/-- Without the bound, the computation has no information about the continuation. -/
+example {α β : Type} [SampleableType α] (f : α → ProbComp β) (p : β → Prop)
+    (r : ℝ≥0∞) (h : ∀ a, Pr{let b ← f a}[p b] ≤ r) :
+    Pr{let a ← $ᵗ α; let b ← f a}[p b] ≤ r := by
+  fail_if_success (clear h; pvcgen compute)
+  pvcgen compute
+
 end VCVioTest.ProgramLogic.PvcgenLemmas

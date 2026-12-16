@@ -42,7 +42,9 @@ of two expectations tries `compute` before `pointwise` and `lower`:
   each condition. It tries only the finishing `simp` on the goal as stated, which meets each
   program before core `vcgen` unfolds its reducible definitions, as a lemma that evaluates the
   program may need, and otherwise leaves the conditions, with the program's bound variables named
-  as in the program.
+  as in the program. For a probability-one event with a shared continuation and uniform answer
+  measures, the route tries the corresponding support goal. It keeps this reduction only if it
+  closes the goal.
 * **`triple`.** A triple, or a bound `pre ≤ wp oa post`, goes to core `vcgen` as it stands. A
   loop over `List.foldlM` without an invariant tries the goal's postcondition, and the
   postcondition of each hypothesis about the loop body, as the invariant.
@@ -53,7 +55,8 @@ of two expectations tries `compute` before `pointwise` and `lower`:
   bound that holds on every path.
 * **`lower`.** `r ≤ Pr{let x ← oa}[p x]` as the same triple, stepped with the exact rules, which
   keep the value of a fractional event.
-* **`compute`.** Any other event is an expectation (`prEvent_eq_wp`), which the exact `wp`
+* **`compute`.** A bound on every continuation in the context bounds the event before the
+  draw is evaluated. Any other event is an expectation (`prEvent_eq_wp`), which the exact `wp`
   equations evaluate (`ExactWPMonad.wp_bind` and its siblings), together with the equations of
   the oracle primitives, loops and simulations. A comparison of two expectations of one program
   becomes a comparison of their postconditions on its support (`wp_mono_of_support`). The goal is
@@ -727,7 +730,7 @@ def openSupport : TacticM Unit := do
     return
   let gs ← g.cases x #[{}, { varNames := [name] }]
   setGoals (gs.map (·.mvarId)).toList
-  evalTactic (← `(tactic| all_goals dsimp only [Lean.Order.pushOption_some,
+  evalTactic (← `(tactic| all_goals simp only [Lean.Order.pushOption_some,
     Lean.Order.pushOption_none, Lean.Order.pushExcept_ok,
     Lean.Order.pushExcept_error, binderNameHint]))
 
@@ -754,6 +757,18 @@ partial def necessaryVCGen (args : Args) (fuel : Nat) : TacticM Unit := do
     goals := goals ++ (← getGoals)
   setGoals goals.toList
 
+/-- A bound on every continuation also bounds the event after the draw. Keep the
+continuation folded so that a hypothesis about it still matches, even for a uniform draw
+whose expectation computes to an average. -/
+def continuationBound : TacticM Unit := withMainContext do
+  let_expr LE.le _ _ lhs _ := ← instantiateMVars (← getMainTarget) | failure
+  guard (lhs.isAppOf ``prEvent)
+  evalTactic (← `(tactic| (
+    try rw [← map_bind]
+    first
+    | (apply prEvent_bind_le_of_forall_le; assumption)
+    | (apply prEvent_bind_le_of_forall_le_of_support; assumption))))
+
 /-- The `compute` route on the main goal: the goal is evaluated once by the exact equations, and
 then either finished by arithmetic or compared pointwise. When neither closes a goal that runs a
 handler, its whole runs of standard handlers are rewritten (`runs`), and the result is evaluated
@@ -763,6 +778,7 @@ reaches the recursion limit. When the evaluation itself reaches it, there is no 
 `pvcgen` leaves the goal as it was. -/
 def computeRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := do
   let s₀ ← saveState
+  if ← closes continuationBound then return (true, none)
   let left? ← match ← attempt (do evalTactic (← compute)) with
     | .closed => return (true, none)
     | .recursionLimit => pure none
@@ -783,17 +799,30 @@ def computeRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := d
       return (true, none)
   return (false, left?)
 
+/-- An event with a shared continuation. Under uniform answer measures the
+necessary reading can prove the continuation once, with `vcgen +jp`. -/
+def eventHasJoinPoint : TacticM Bool := do
+  let_expr Eq _ lhs _ := ← instantiateMVars (← getMainTarget) | return false
+  let_expr prEvent _ _ program := lhs | return false
+  return (program.find? fun
+    | .letE n _ v _ _ => Lean.Elab.Tactic.Do.isJP n && v.isLambda
+    | _ => false).isSome
+
 /-- The `support` route on the main goal: a support goal as `wp oa p ⊥` in the necessary reading,
 stepped by `necessaryVCGen`, and each verification condition finished with the arguments `args`,
 or else by `grind`. `simp_all` does not split the disjunction of branches that the code after a
 conditional assumes, and `grind` does.
 Returns whether it closed the goal and, if not, the state with the conditions that the finish
-could not close. Like `attempt`, it runs without error recovery and discards the info trees of a
-run that does not close the goal. -/
+could not close. For a probability-one event, keep only a complete proof so that other routes
+can still use quantitative hypotheses. Like `attempt`, it runs without error recovery and
+discards the info trees of a run that does not close the goal. -/
 def supportRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := do
   let s₀ ← saveState
   try withoutRecover do
-    unless ← prepareSupport do return (false, none)
+    let viaEvent := !(← prepareSupport)
+    if viaEvent then
+      unless ← eventHasJoinPoint do return (false, none)
+      evalTactic (← `(tactic| refine (OracleComp.prEvent_eq_one_iff _ _).mpr ?_))
     evalTactic (← `(tactic| (
       try simp -zetaHave only [mem_finSupport_iff_mem_support]
       refine (OracleComp.Necessary.wp_iff_forall_support _ _).mp ?_)))
@@ -810,7 +839,7 @@ def supportRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := d
     if rest.isEmpty then return (true, none)
     let left ← saveState
     s₀.restore (restoreInfo := true)
-    return (false, some left)
+    return (false, if viaEvent then none else some left)
   catch _ =>
     s₀.restore (restoreInfo := true)
     return (false, none)
@@ -1156,7 +1185,8 @@ and `lower`:
   a conditional proved once for all its branches. When the finish and `grind` cannot
   close every condition, `pvcgen` tries no other route, only the finishing `simp` on the goal as
   stated, and otherwise leaves the conditions, with the program's bound variables named as in the
-  program.
+  program. Under uniform answer measures a probability-one event with a shared continuation
+  also tries this route, falling through to later routes unless it closes.
 * `triple`: core `vcgen` on the triple as stated. A `List.foldlM` loop without an invariant tries
   the postcondition of the goal, and that of each hypothesis about the loop body, as the
   invariant.
