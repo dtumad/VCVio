@@ -128,6 +128,12 @@ context with two completions, so the prefix cannot drift — it is a field of th
 completions are indexed by. Its one side condition, `PathCfReachable`, says that whenever the
 selector fires it names a query the run actually made.
 
+In Fiat–Shamir, `runTrace_queryLog_take_eq` starts from two logged runs.
+`Path.exists_forked_of_trace_prefix` recovers their shared cursor. At a challenge
+request, the simulator has already selected the cache-miss input, so both runs
+record that input even when their answers differ. This gives agreement on the
+forgery target in `runTrace_target_eq_of_mem_contextFork`.
+
 ## Coordinate-wise forking
 
 The setting is a challenge *vector* `c : ι → S` rather than a single challenge. A set of challenges
