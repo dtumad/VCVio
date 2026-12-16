@@ -14,7 +14,7 @@ TIERS = Path("VCVioTest/ProgramLogic/NorthStar")
 DECL = re.compile(r"^((?:example|theorem)\b.*?:= by)\n", re.M | re.S)
 IMPORT = re.compile(r"^(?:public )?(?:meta )?import .*?$", re.M)
 ROUTES = ("support", "triple", "pointwise", "lower", "compute", "programs")
-MODES = ("auto", "raw", "bridge", "exact", "pointwise-finish", "normalized", *ROUTES)
+MODES = ("auto", "surface", "complete", "raw", "bridge", "exact", "pointwise-finish", "normalized", *ROUTES)
 
 # The wrapper delegates to Lean's own elaborator, including when the tactic fails.
 HARNESS = r"""
@@ -56,6 +56,8 @@ def harness(mode):
     if mode == "auto":
         action = "let result ← run none none #[]"
         tag = '(result[0]?.join).getD "left"'
+    elif mode == "surface":
+        action = "withoutRecover do evalTactic (← `(tactic| pvcgen))"
     elif mode in ROUTES:
         action = f"withoutRecover do discard <| run (some .{mode}) none #[]"
     else:
@@ -76,7 +78,29 @@ def harness(mode):
     return HARNESS.replace("%ACTION%", action).replace("%TAG%", tag) + extra
 
 
+def complete(source, directory):
+    """Count whole declarations without charging proofs for their negative controls."""
+    data = re.sub(r"^  fail_if_success .*\n", "", source.read_text(), flags=re.M)
+    # A doc comment binds to the declaration and cannot precede a counting command.
+    data = re.sub(r"/--.*?-/", "", data, flags=re.S)
+    data, count = re.subn(r"^(example|theorem)\b", r"#count_heartbeats in\n\1", data, flags=re.M)
+    path = directory / source.name
+    path.write_text(data)
+    result = subprocess.run(["lean", str(path)], stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True)
+    if result.returncode:
+        sys.exit(result.stdout)
+    costs = re.findall(r"^Used (\d+) heartbeats", result.stdout, re.M)
+    if len(costs) != count or count != len(DECL.findall(data)):
+        raise ValueError(f"{source}: expected a cost for every proof")
+    for index, cost in enumerate(costs, 1):
+        yield (source.stem, index, "complete", "closed", 0, int(cost), "", "")
+
+
 def measure(source, mode, directory):
+    if mode == "complete":
+        yield from complete(source, directory)
+        return
     data = source.read_text()
     end = list(IMPORT.finditer(data))[-1].end()
     data = data[:end] + harness(mode) + data[end:]

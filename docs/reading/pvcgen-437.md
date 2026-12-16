@@ -11,6 +11,9 @@ This is a comparison on the upgrade branch, accessed 2026-12-16. The code under 
 The two tracking issues are [VCVio #1155](https://github.com/Verified-zkEVM/VCVio/issues/1155)
 and [PolyFun #619](https://github.com/Verified-zkEVM/PolyFun/issues/619).
 
+The [follow-up comparison](pvcgen-routing.md) measures the PolyFun adapter on newer
+upgrade heads. It counts complete declarations as well as attempts on the original goals.
+
 ## What changed on the same 81 statements?
 
 Each row tries plain `pvcgen` once at the start of each declaration in the eight
