@@ -133,11 +133,11 @@ to distinct tactics. [How `pvcgen` divides work with core
 
 | Tactic | What it does |
 |--------|--------------|
-| `pvcgen` | Closes a `Triple`, `wp`, probability or support goal by the first of its routes that succeeds: core `vcgen` on a support goal in the necessary reading or on the triple, an event as a triple under the pointwise or the exact rules, or evaluation with the exact `wp` equations |
+| `pvcgen` | Runs core on support and triple goals, lowers event bounds or evaluates expectations, and leaves unfinished conditions |
 | `vcstep` | One step of core `vcgen` under the lower reading, which applies one `@[spec]` rule; a probability goal is first lowered to a triple, and a probability equality goes to the planner |
 | `vcstep?` | On a probability equality, performs the step the planner chooses and emits the explicit script that replays it |
-| `pvcgen?` | Runs `pvcgen` and suggests `pvcgen r` for the route `r` that closed each goal, which skips the routes that fail; when the invariant of a `List.foldlM` loop came from the context, it suggests `pvcgen triple inv (fun _ _ s => …)` |
-| `pvcgen r` | Tries only the route `r` (`support`, `triple`, `pointwise`, `lower`, `compute` or `programs`), which must close the goal |
+| `pvcgen?` | Suggests a replay for each goal when all of them close |
+| `pvcgen r` | Selects one route (`support`, `triple`, `pointwise`, `lower`, `compute` or `programs`) |
 | `pvcgen inv I` | Passes the loop invariant `I` to core `vcgen`, in core's form (`fun pref suff s => …` for `List.foldlM`), and leaves the verification conditions it cannot close |
 | `pvcgen using cut` | Splits the bind of a triple with the intermediate postcondition `cut`, then runs `pvcgen` on both goals |
 | `pvcgen [h, foo, ← bar]` | Runs `pvcgen` with extra lemmas, in the form of `simp [...]`: first `simp only [...] at *`, which leaves a hypothesis argument as it is, then core `vcgen [...]` (each argument tried as a spec, otherwise used as an equation) and every finishing `simp`; combines with a route, `inv`, `using` and `pvcgen?` |
@@ -187,82 +187,42 @@ are left as goals. When no rule applies, `vcstep` fails with core's "No spec fou
 Other probability goals are not steps: `by_hoare` rewrites an event probability as an
 expectation `wp oa (fun x => 𝟙⟦p x⟧)`, and `pvcgen` evaluates it.
 
-**The routes of `pvcgen`** (`Tactics/Unary/Pvcgen.lean`). Before routing, `1 = Pr{…}[…]` is
-turned around, and the laws of the simp set `pvcgen_events` rewrite the goal and the hypotheses:
-a complement becomes a difference (`prEvent_not_eq_one_sub`), `oa =ᵈ ob`
-becomes an equality of every expectation (`evalDistEq_iff_forall_wp_eq`), and the mass
-`𝒟[p <$> oa] {True}` becomes the event `Pr{let x ← oa}[p x]`. When the goal or a hypothesis
-mentions `OptionT`, the laws of the simp set `pvcgen_optionT` then read an event of an `OptionT`
-program as the expectation of its indicator in the lower reading, with an absent result counted
-`0` (`prEvent_OptionT_eq_wp`), and step it through binds, lifts and `OptionT.mk` to the
-`OracleComp` programs it runs (`wp_OptionT_bind`, `wp_OptionT_liftM`, `wp_OptionT_mk` in
-`Unary/WP/Lower.lean`). Their keys match every event and every expectation of a bind, in any
-monad, so they run only then. Each goal then takes the first route that closes it, in the order
-below, except that a comparison of two expectations (a bound `e ≤ e'` whose left side is an
-expectation or an event) tries `compute` before `pointwise` and `lower`. A finish closes what each
-route leaves (below). While `pvcgen` runs, the lemmas tagged `@[pvcgen_simp]`
-(`Tactics/Unary/PvcgenAttr.lean`) are in the default simp set, as `attribute [local simp]` would
-put them, so the finish, the comparison and the `programs` route use them: equations that should
-not be global `simp` lemmas because they change a normal form other proofs rely on, such as the
-summand lemmas `QueryImpl.simulateQ_add_liftM_left` and `_right`. The arguments of `pvcgen [...]`
-join every one of these calls. Before routing they rewrite the goal and the hypotheses, except that
-a hypothesis among them is not rewritten by itself: `simp only [h] at *` would make it `True`, and
-a triple `h` would no longer be a specification for core `vcgen`. A route starts only when its
-first step applies to the goal: core `vcgen` only on a triple, a `wp` application or a `⊑` bound
-on one, read with core's own `Lean.Elab.Tactic.VCGen.inferProgType?` after unfolding reducible
-constants, since `vcgen` prepares the goal for `grind` before it rejects it; the `support` route
-only on `∀ x ∈ support oa, …`, `∀ x ∈ finSupport oa, …`, `∀ x, CanReturn oa x → …`,
-`AllOutputs p oa` or `support oa ⊆ s`; the lowerings of events only when the goal mentions
-`prEvent`; the run bridges only when it mentions `StateT.run` or `ReaderT.run`; the handler runs
-only when it mentions `simulateQ`.
+**Choosing a reading.** PolyFun's `PolyFunTactic` provides the syntax, core invocation
+and support rules. The VCVio import also recognizes oracle programs and probabilities
+(`Tactics/Unary/Pvcgen.lean`). A generic `FreeM` proof still uses PolyFun after that import.
+For a core `Std.WP` statement try `vcgen` first.
 
-1. `support`: `∀ x ∈ support oa, p x`, or the same over `finSupport`
-   (`mem_finSupport_iff_mem_support`), `∀ x, CanReturn oa x → p x`, `AllOutputs p oa` or
-   `support oa ⊆ s`, as `wp oa p ⊥` in the necessary reading
-   (`OracleComp.Necessary.wp_iff_forall_support`, and the others by definition), stepped by core
-   `vcgen` with the `@[spec]` rules of `Unary/WP/NecessarySpecs.lean`. Where `vcgen` stops at a
-   program it has no rule for, the route replaces the program by its support, as `Spec.ofSupport`
-   would: it introduces the output, named after the program's bound variable, and its support
-   hypothesis, inaccessible; splits the result of an `OptionT` or `ExceptT` program by its
-   constructors; and runs `vcgen` again. A specification passed as an argument, such as
-   `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The code
-   after a conditional is proved once (`vcgen +jp`), under the disjunction of the branches that
-   reach it: `n` conditionals in sequence leave one condition with `n` disjunctions, not `2ⁿ`
-   conditions. Core `vcgen` shares that code only for a precondition `⊤`, which every support goal
-   has and a probability goal does not, so the other routes still step each branch to the end. The
-   finish closes the conditions it can, and `grind` those that remain: it splits the disjunctions
-   as it needs them, and instantiates hypotheses about the support of a sub-program.
-   When the first call in a bind has a head and arity in the simp index, `pvcgen` tries the
-   finishing `simp` before all of this. Primitive queries still go to core. An equation about a
-   one-message protocol run can require an instance on a reducible protocol specification that
-   `vcgen` would unfold. On other support goals it tries this simplification only if the support
-   route leaves conditions. If both attempts fail, the conditions remain. A simplification success
-   replays with `pvcgen compute`. Explicit `pvcgen support` runs the support route alone.
-2. `triple`: core `vcgen` with the `@[spec]` rules of `Unary/WP/LowerSpecs.lean`, on the goal as
-   stated. Core steps binds, conditionals, matchers and transformer layers, and uses the triples
-   in the local context as rules. A `List.foldlM` loop without an invariant tries the goal's
-   postcondition, and the postcondition of each hypothesis about the loop body, as the invariant
-   `fun _ _ s => I s`.
-3. `pointwise`: `Pr{…}[…] = 1` or `r ≤ Pr{…}[…]` as a triple
-   (`triple_propInd_self_iff_prEvent_eq_one`, `triple_propInd_self_iff_le_prEvent`), stepped with
-   the pointwise rules (`OracleComp.Lower.Pointwise`), which descend through every draw.
-4. `lower`: `r ≤ Pr{…}[…]` as a triple, stepped with the exact rules, which keep the value of a
-   fractional event.
-5. `compute`: every event as an expectation (`prEvent_eq_wp`), evaluated by the `ExactWPMonad`
-   equations and the oracle, loop and simulation equations of `Unary/HoareTriple.lean` and
-   `Unary/SimulateQ.lean`, uniform draws as finite averages. The goal is evaluated once, and both
-   the finishing `simp` and the comparison start from that evaluation. A comparison of two
-   expectations of one program becomes a comparison of their postconditions on its support
-   (`wp_mono_of_support`), by cases on each indicator. When neither closes the goal, a whole run
-   of the logging oracle, or of the lazy random oracle, is rewritten into the program it runs
-   (`Unary/HandlerRuns.lean`) and evaluated again: a logged run has the expectations of the
-   program, and a lazy random oracle has those of a uniform table sampled up front. A bound
-   `Pr{…}[p] ≤ Pr{…}[q] + ε` on one program is proved up to bad: each hypothesis
-   `∀ x, A x → …` offers the complement of `A` as the bad event, off which `p` must imply `q`
-   (`prEvent_le_prEvent_add_prEvent_of_imp`), and the route evaluates the probability of the bad
-   event against `ε`. A candidate counts only if both halves close; otherwise the next one is
-   tried.
-6. `programs`: queries and simulations in normal form for the default simp set.
+The oracle elaborator orients `1 = Pr{…}[…]`, rewrites complements, distributional
+equalities and mapped events with `pvcgen_events`, and uses `pvcgen_optionT` when the goal
+or a hypothesis mentions `OptionT`. It then chooses by the statement.
+
+* A triple or `wp` bound fixes the reading. Core takes the program apart once. Continue
+  with the remaining conditions, for example `pvcgen <;> grind`. To evaluate a bound
+  algebraically, ask for `pvcgen compute` explicitly.
+* On `∀ x ∈ support oa, p x`, `AllOutputs`, `CanReturn`, a subset of outputs or a
+  `finSupport` goal, `support` uses core's demonic rules. An opaque subprogram contributes
+  a possible output and a membership proof. Shared continuations stay shared with `+jp`.
+  The finish tries `grind` and then simplification. When the first call in a bind has a
+  head and arity in the simp index, try the original, folded program first. Primitive
+  queries go straight to core. Other calls get this simplification only if conditions remain.
+  A proof by simplification replays with `pvcgen compute`.
+* On `Pr{…}[…] = 1`, `support` succeeds only if the uniform-answer bridge applies and the
+  proof closes. The `pointwise` route uses one condition per draw. On `r ≤ Pr{…}[…]`
+  with a numerical bound, `lower` keeps the averages. These sufficient arguments must close
+  the goal before the tactic commits to them.
+* `compute` uses the exact equations for the remaining quantitative goals, including
+  comparisons of events. A bound on every continuation can apply before evaluation.
+  For `simulateQ`, `programs` can also normalize the programs themselves.
+
+Supply the mathematical choice at the proof site. Use `pvcgen inv I` for a loop invariant
+or `pvcgen [hf, hg] using cut` for an intermediate assertion. For an identical-until-bad
+bound, give `prEvent_le_prEvent_add_prEvent_of_imp` the exceptional event as `r` and let
+`pvcgen` evaluate its mass. See `VCVioTest/ProgramLogic/NorthStar/GameHop.lean`.
+
+The finish names `pvcgen_simp` alongside the default simp set. To add an equation use
+`attribute [local pvcgen_simp] foo`. To remove one from this named set use
+`attribute [-pvcgen_simp] foo in` before the declaration. `pvcgen [-foo]` removes a
+default simp rule, and core interprets its own spec arguments as usual.
 
 **Support goals, events and `wp`.** The routes read `wp` in three ways. A support goal
 `∀ x ∈ support oa, p x` is `wp oa p ⊥` in the necessary reading, by definition
@@ -319,16 +279,13 @@ rewrites a query written `query t` into the lifted primitive query those lemmas 
 and runs before `grind`, because a `grind` that fails still pays its setup, often more than a
 whole finishing `simp`.
 
-In the event routes, the run of a `StateT` or `ReaderT` program is handed back to the
-transformer (`StateT.wp_run_eq`, `ReaderT.wp_run_eq` in `Unary/WP/Run.lean`), so that core's
-transformer rules and loop invariants apply. When no route closes a goal whose evaluation looks
-up a cache at a query other than the one stored there (`(c.cacheQuery t u) t'` or
-`Function.update f t v t'`), `pvcgen` splits on whether `t' = t` and tries the routes on each
-case, up to two nested splits. If neither a route nor a split closes the goal, `pvcgen` leaves
-the conditions of the `support` route on a support goal, and otherwise leaves the goal as far as
-evaluation takes it: the state the `compute` route reached, evaluated and finished, or only
-evaluated when the finish reaches the recursion limit, or the goal as it was when the evaluation
-itself reaches that limit. It then reads the expectations and
+For a `StateT` or `ReaderT` run the event routes use `StateT.wp_run_eq` or `ReaderT.wp_run_eq`
+from `PolyFun.Control.Do.Run` so core's transformer rules and loop invariants apply. When a
+cache lookup depends on equality of keys, split explicitly with `rcases eq_or_ne t' t with h | h`.
+Use `subst h` in the first branch and supply `Ne.symm h` in the other before `pvcgen`
+(`VCVioTest/ProgramLogic/HandlerRuns.lean`).
+
+After exact evaluation, `pvcgen` reads expectations and
 triples of indicators in the goal and the hypotheses back as events with the simp set
 `wp_to_prEvent`, so that the lemmas about `Pr` apply to what it leaves:
 `wp oa (fun x => 𝟙⟦p x⟧)` and `wp oa (fun x => if p x then 1 else 0)` become
@@ -344,9 +301,8 @@ the north-star suite `VCVioTest/ProgramLogic/NorthStar.lean` exercise it,
 `VCVioTest/ProgramLogic/PvcgenLemmas.lean` the arguments, the simp sets and the goals it leaves,
 and `VCVioTest/ProgramLogic/PvcgenSupport.lean` support goals.
 
-Each route runs without error recovery, as an alternative of `first` does, so a step that fails
-fails the route instead of admitting its goal with an error, and the state and info trees of a route
-that does not close the goal are discarded. Each fixed list of lemmas that a step rewrites with is
+Speculative routes run without error recovery and restore the proof state on failure.
+Each fixed list of lemmas that a step rewrites with is
 a simp set, registered in `Tactics/Unary/Pvcgen.lean` and declared in
 `Tactics/Unary/PvcgenAttr.lean`: `pvcgen_events` and `pvcgen_optionT` before routing,
 `pvcgen_triple`, `pvcgen_structure`, `pvcgen_uniform` and `pvcgen_wp` for the evaluation,
@@ -933,10 +889,10 @@ time we bump the toolchain:
   adjusted.
 - **What core `vcgen` accepts**. `pvcgen` calls `vcgen` only on a goal from which core's
   `Lean.Elab.Tactic.VCGen.inferProgType?` reads a program type after `Sym.unfoldReducible`
-  (`vcgenApplies` in `Tactics/Unary/Pvcgen.lean`). `vcgen` reads the program type only after it
+  (`PolyFun.Pvcgen.applies` in `PolyFunTactic.lean`). `vcgen` reads the program type only after it
   has prepared the goal for `grind`, which unfolds reducible constants and is costly on a large
   goal, so a goal it rejects would pay for the preparation first. If core renames either
-  function, or `vcgen` starts to accept goals that this check rejects, update `vcgenApplies`; the
+  function, or `vcgen` starts to accept goals that this check rejects, update `PolyFun.Pvcgen.applies`; the
   gate section of `VCVioTest/ProgramLogic/VCGenCoreDelegation.lean` pins both sides. A predicate
   from core that answers whether `vcgen` applies would remove the copy.
 - **`registerSimpleScopedEnvExtension` purity**. `addEntry` is pure today
@@ -1003,15 +959,13 @@ precondition, and the tactics reach triples from probability goals through the b
 or PolyFun's `@[spec]` rules, and VCVio's unary rules for oracle computations are `@[spec]` rules
 too; `@[vcspec]` holds only relational rules.
 
-`pvcgen` hands core every goal that core can step, and no other: it reads the program type off
-the goal with core's `inferProgType?` before it calls `vcgen`. It keeps only what core cannot do:
-
-- turning probability goals into triples or expectations, since core rejects those goals;
-- exact `ℝ≥0∞` expectations: core's lattice splits are a fixed table, so `vcgen` stops at
-  `∫⁻`, `∑'`, `+` and `*`, and the `ExactWPMonad` equations and the oracle equations compute
-  them;
-- the run bridges of `Unary/WP/Run.lean`, and candidate `List.foldlM` invariants;
-- the relational logic (`RelTriple`, eRHL, `rvcgen`), which has no counterpart in core.
+PolyFun owns the syntax and the adapter to core. `PolyFun.Pvcgen.applies` asks core's
+`inferProgType?` whether the statement already exposes a program. Core handles structural
+steps, including loop rules with explicit invariants, under the chosen reading.
+`PolyFun.Control.Do.Run` supplies the state and reader equations.
+VCVio chooses how to lower a probability goal and when to evaluate it exactly. Core's lattice
+rules stop at `∫⁻`, `∑'`, `+` and `*`, where VCVio uses `ExactWPMonad` and oracle equations.
+The relational logic (`RelTriple`, eRHL and `rvcgen`) has a separate rule registry.
 
 The oracle equations that `pvcgen` evaluates with hold for every exception postcondition
 (`Std.WP.wp oa post epost`), because `simp` turns `Lean.Order.bot : EStack⟨⟩` into `PUnit.unit`,
@@ -1036,10 +990,11 @@ readings; `VCVioTest/ProgramLogic/CoreVCGen.lean` exercises them.
 - `open scoped OracleComp.Lower.Pointwise` registers the pointwise rules above the exact ones:
   a bound at every answer, as core's indexed infimum, which `vcgen` splits per answer. They serve
   for bounds that hold on every path, such as events of probability one.
-- Pass `Spec.ofSupport` explicitly for an opaque sub-program in either reading; on a support goal,
-  `pvcgen` supplies it under the necessary reading. The condition
-  introduces the output and its support hypothesis. The pointwise replication rule also supplies
-  the length of the returned list and the support of each entry.
+- Use `Spec.ofSupport` explicitly for a support fact in the lower reading.
+  On a support goal PolyFun opens `MonadAttach.DemonicSpec`, `MonadAttach.DemonicWP` and
+  `Std.WP` for core. Low-priority specifications expose the output and its support
+  hypothesis when more specific rules do not apply. The pointwise replication rule also
+  supplies the length of the returned list and the support of each entry.
 
 The v4.35 port adopts the public `Std.WP` namespace and exception stacks (`EStack⟨⟩`,
 `EStack⟨ε → L⟩`). An optional failure postcondition is a function from `Unit`; core's

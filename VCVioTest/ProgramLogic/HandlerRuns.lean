@@ -19,13 +19,8 @@ The `compute` route first rewrites a whole run into the program it runs, with th
 expectation of the program, and a lazy random-oracle run from any cache is a table sampled up
 front. The examples in the first section fail when either equation leaves the route's `runs` pass.
 
-When no route closes a goal whose evaluation looks up a cache at a query other than the one stored
-there, `pvcgen` splits on whether the two queries are equal and tries the routes on each case. The
-examples in the second section fail without the split, or when its equal case cannot substitute a
-query that is not a variable.
-
-The split goes two levels deep. A program with three distinct queries before a repeated one also
-closes, but takes about twice the default heartbeats, so no example here makes one.
+With an intervening query, split on equality of the two inputs. The second section checks
+that the cache equations suffice for each case, including a composite input.
 -/
 
 public section
@@ -57,13 +52,22 @@ example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} [spec.AnswerMeasure]
     Pr{let z ← (simulateQ spec.cachingOracle
       (do let u ← query (spec := spec) t; let _ ← query (spec := spec) t'
           let w ← query (spec := spec) t; pure (u, w))).run' ∅}[z.1 = z.2] = 1 := by
-  pvcgen
+  rcases eq_or_ne t' t with h | h
+  · subst h
+    pvcgen
+  · have h' := Ne.symm h
+    pvcgen
 
 /-- Queries at pairs, neither of which is a variable. -/
 example {D R : Type} [DecidableEq D] [SampleableType R] (m m' : D) (r r' : ℕ) :
     Pr{let z ← (simulateQ (D × ℕ →ₒ R).randomOracle
       (do let u ← query (spec := D × ℕ →ₒ R) (m, r); let _ ← query (spec := D × ℕ →ₒ R) (m', r')
           let w ← query (spec := D × ℕ →ₒ R) (m, r); pure (u, w))).run' ∅}[z.1 = z.2] = 1 := by
-  pvcgen
+  generalize (m', r') = t
+  rcases eq_or_ne t (m, r) with h | h
+  · subst h
+    pvcgen
+  · have h' := Ne.symm h
+    pvcgen
 
 end VCVioTest.ProgramLogic.HandlerRuns

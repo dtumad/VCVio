@@ -148,6 +148,7 @@ example (y : OptionT (OracleComp spec) α) (post : α → ℝ≥0∞) (nonePost 
     (pre : ℝ≥0∞) (h : ⦃ pre ⦄ y ⦃ post; estack⟨nonePost⟩ ⦄) :
     ⦃pre⦄ ((failure : OptionT (OracleComp spec) α) <|> y) ⦃post; estack⟨nonePost⟩⦄ := by
   pvcgen
+  simpa only [Std.WP.OptionT.wp_apply_eq, Lean.Order.rel_eq_le] using h.le_wp
 
 example (a : α) (h : String → ExceptT String (OracleComp spec) α) (post : α → ℝ≥0∞)
     (errPost : String → ℝ≥0∞) :

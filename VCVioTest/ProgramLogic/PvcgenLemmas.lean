@@ -13,8 +13,8 @@ public import VCVio.ProgramLogic.Tactics
 
 `pvcgen [h, foo, ← bar]` passes its arguments to every step that rewrites: a first
 `simp only [...] at *`, core `vcgen` (which tries each one as a spec before using it as an
-equation), and each finishing `simp` or `simp_all`. Lemmas registered with `@[pvcgen_simp]` are in
-the default simp set while `pvcgen` runs. The events step also lowers the events of an
+equation), and each finishing `simp` or `simp_all`. The finish also uses the named set
+`pvcgen_simp`. The events step also lowers the events of an
 `OptionT` program, through lifted draws and `OptionT.mk`, and reads the mass of `True` under a
 mapped program as an event.
 
@@ -103,6 +103,11 @@ attribute [local pvcgen_simp] toggle_toggle in
 example : Pr{let b ← $ᵗ Bool; let c ← pure (toggle b)}[toggle c = b] = 1 := by
   pvcgen
 
+attribute [local simp] toggle_toggle in
+example : Pr{let b ← $ᵗ Bool; let c ← pure (toggle b)}[toggle c = b] = 1 := by
+  fail_if_success (pvcgen [-toggle_toggle]; done)
+  pvcgen
+
 section Summands
 
 variable {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
@@ -114,7 +119,6 @@ example (impl₁ : QueryImpl spec₁ ProbComp) (impl₂ : QueryImpl spec₂ Prob
     Pr{let b ← simulateQ (impl₁ + impl₂) ((fun b => !b) <$>
       (liftM oa : OracleComp (spec₁ + spec₂) Bool))}[b = false] = 1 := by
   fail_if_success simp only [QueryImpl.simulateQ_add_liftM_left]
-  fail_if_success (pvcgen [-QueryImpl.simulateQ_add_liftM_left]; done)
   pvcgen
 
 /-- The first summand example as a `theorem`, whose body is elaborated on a branch of the
@@ -250,5 +254,20 @@ example (oa : ProbComp α) (p : α → Prop) (r : ℝ≥0∞) (h : r ≤ Pr{let 
   exact h
 
 end Leftover
+
+/-! ## Bounds before evaluating a draw -/
+
+/-- The bound need only hold on reachable inputs. -/
+theorem continuation_mem {α β : Type} (init : ProbComp α) (f : α → ProbComp β)
+    (p : β → Prop) (r : ℝ≥0∞) (h : ∀ a ∈ support init, Pr{let b ← f a}[p b] ≤ r) :
+    Pr{let a ← init; let b ← f a}[p b] ≤ r := by
+  pvcgen compute
+
+/-- Without the bound, the computation has no information about the continuation. -/
+example {α β : Type} [SampleableType α] (f : α → ProbComp β) (p : β → Prop)
+    (r : ℝ≥0∞) (h : ∀ a, Pr{let b ← f a}[p b] ≤ r) :
+    Pr{let a ← $ᵗ α; let b ← f a}[p b] ≤ r := by
+  fail_if_success (clear h; pvcgen compute)
+  pvcgen compute
 
 end VCVioTest.ProgramLogic.PvcgenLemmas

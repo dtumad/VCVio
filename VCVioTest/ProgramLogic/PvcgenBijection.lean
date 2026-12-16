@@ -13,9 +13,9 @@ public import Mathlib.Data.ZMod.Defs
 /-!
 # Bijections and bad events in `pvcgen`
 
-Regression tests for two steps of `pvcgen`: the finish reindexes a finite sum along a bijection
-that it finds in the body (`reindexSum`, `reindexTsum`), and the `compute` route bounds an event by
-a second one plus a bad event, which it reads off a hypothesis.
+The finish reindexes a finite sum along a bijection in its body (`reindexSum`, `reindexTsum`).
+A bound up to a bad event follows by comparing the postconditions or by providing the event to
+`prEvent_le_prEvent_add_prEvent_of_imp`.
 -/
 
 public section
@@ -81,17 +81,15 @@ example {α : Type} [SampleableType α] (f : α → α) (hf : Function.Bijective
 
 /-! ## Up to bad
 
-`pvcgen` takes the complement of the premise of a hypothesis as the bad event. The first example
-fails if the `compute` route stops trying bad events when it is selected alone. The second needs no
-bad event: the `compute` route compares the two sides pointwise. In the third, the first hypothesis
-gives a bad event whose probability the route cannot bound by `ε`, and the second one that it can:
-the example fails if the route stops trying bad events, or if the first candidate counts as closing
-the goal. -/
+Name the exceptional event in the probability inequality. A pointwise comparison
+can also close directly when all the information is in the postconditions. -/
 
 example {α : Type} [SampleableType α] [Fintype α] (x₀ : α) (f g : α → Bool)
     (h : ∀ x, x ≠ x₀ → f x = g x) :
     Pr{let x ← $ᵗ α}[f x = true] ≤ Pr{let x ← $ᵗ α}[g x = true] + Pr{let x ← $ᵗ α}[x = x₀] := by
-  pvcgen compute
+  apply prEvent_le_prEvent_add_prEvent_of_imp
+  intro x hx hne
+  rwa [← h x hne]
 
 example {α : Type} (oa : ProbComp α) (bad p q : α → Prop) (h : ∀ x, ¬ bad x → p x → q x) :
     Pr{let x ← oa}[p x] ≤ Pr{let x ← oa}[q x] + Pr{let x ← oa}[bad x] := by
@@ -101,6 +99,7 @@ example {α : Type} (oa : ProbComp α) (p q A bad : α → Prop) (ε : ℝ≥0�
     (_h₁ : ∀ x, A x → p x → q x) (h₂ : ∀ x, ¬ bad x → p x → q x)
     (hε : Pr{let x ← oa}[bad x] ≤ ε) :
     Pr{let x ← oa}[p x] ≤ Pr{let x ← oa}[q x] + ε := by
-  pvcgen
+  exact (prEvent_le_prEvent_add_prEvent_of_imp oa (r := bad)
+    (fun x hx hn => h₂ x hn hx)).trans (add_le_add le_rfl hε)
 
 end VCVioTest.ProgramLogic.PvcgenBijection

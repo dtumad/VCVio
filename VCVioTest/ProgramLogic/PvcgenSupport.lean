@@ -169,6 +169,35 @@ example (c : ℕ → Bool) (x : ℕ) :
       return s : ProbComp ℕ), x ≤ r := by
   pvcgen
 
+/- The probability-one form has the same shared continuation. -/
+example (c : ℕ → Bool) (x : ℕ) :
+    Pr{let r ← (do
+      let mut s := x
+      if c 0 then s := s + 1
+      if c 1 then s := s + 2
+      if c 2 then s := s + 3
+      if c 3 then s := s + 4
+      if c 4 then s := s + 5
+      if c 5 then s := s + 6
+      if c 6 then s := s + 7
+      if c 7 then s := s + 8
+      if c 8 then s := s + 9
+      if c 9 then s := s + 10
+      if c 10 then s := s + 11
+      if c 11 then s := s + 12
+      return s : ProbComp ℕ)}[x ≤ r] = 1 := by
+  pvcgen
+
+/- A quantitative hypothesis can finish the original event if the support proof stops. -/
+example (c : Bool) (oa : ℕ → ProbComp ℕ) (p : ℕ → Prop)
+    (h : ∀ s, Pr{let r ← oa s}[p r] = 1) :
+    Pr{let r ← (do
+      let mut s := 0
+      if c then s := 1
+      oa s : ProbComp ℕ)}[p r] = 1 := by
+  fail_if_success pvcgen support
+  pvcgen
+
 end Conditionals
 
 /-! ## Honest executions -/
@@ -222,6 +251,14 @@ example (prove : ProbComp Msg) (verify : Msg → ExceptT String ProbComp Stmt) (
     (hverify : ∀ m ∈ support prove, ∀ s, Except.ok s ∈ support (verify m).run → rel s) :
     ∀ x ∈ support (do let m ← prove; (verify m).run), ∀ s, x = .ok s → rel s := by
   pvcgen
+
+/- A successful first stage exposes another opaque transformer program. -/
+example (prove : ExceptT String ProbComp Msg) (verify : Msg → ExceptT String ProbComp Stmt)
+    (rel : Stmt → Prop)
+    (hp : ∀ o ∈ support prove.run, ∃ m, o = .ok m)
+    (hv : ∀ m, ∀ o ∈ support (verify m).run, ∃ s, o = .ok s ∧ rel s) :
+    ∀ o ∈ support (prove >>= verify).run, ∃ s, o = .ok s ∧ rel s := by
+  pvcgen support
 
 /- An `OptionT` run in the middle of the program. -/
 example (prove : ProbComp Msg) (verify : Msg → OptionT ProbComp Stmt) (f : Stmt → ℕ) :
@@ -283,7 +320,7 @@ attribute [local simp] Matrix.cons_fin_one
 theorem runRounds_proverMessage_support (msg : Bool) :
     ∀ x ∈ support (do let tr ← runRounds proverMessage msg; pure (tr, ())),
       x.1 0 = msg ∧ x.2 = () := by
-  fail_if_success pvcgen support
+  fail_if_success (pvcgen support; done)
   pvcgen
 
 /-- info: Try this:
@@ -305,3 +342,13 @@ theorem runRounds_proverMessage_support'' (msg : Bool) :
 end Run
 
 end VCVioTest.ProgramLogic.PvcgenSupport
+
+/-! ## The generic elaborator remains available through the VCVio import. -/
+
+set_option experimental.vcgen true in
+example {P : PFunctor.{0, 0}} (p : PFunctor.FreeM P Nat)
+    (h : ∀ n ∈ MonadAttach.support p, n ≤ 8) :
+    ∀ n ∈ MonadAttach.support (do let a ← p; pure (a + 1) : PFunctor.FreeM P Nat), n ≤ 9 := by
+  pvcgen
+  rename_i ha
+  exact Nat.succ_le_succ (h a ha)

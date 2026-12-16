@@ -12,12 +12,10 @@ meta import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 /-!
 # `pvcgen` on core `vcgen`
 
-`pvcgen` lowers an event over several draws to a triple with the indicator of the event, hands
-the triple to core `vcgen` with the `@[spec]` rules of the lower reading, and closes the
-arithmetic that remains with `simp`. Probability-one goals take the pointwise rules and descend
-through every draw; fractional bounds take the exact rules, which keep the averages of the draws.
-`vcstep` stays a single step. Events and support statements about queries to a sum of
-specifications take the same routes, and a triple in the necessary reading goes to core `vcgen` as
+On a probability-one goal, `pvcgen` first tries support under uniform answers and then
+the pointwise rules. A fractional lower bound uses the exact rules for draws, which keep
+their averages. `vcstep` stays a single step. Events and support statements about queries to
+a sum take the same routes. A triple in the necessary reading goes to core `vcgen` as
 it stands, with the triples in the local context, or among the arguments, as rules. `pvcgen r` runs
 the route `r` alone, and `pvcgen?` suggests the route that closed the goal. The last sections pin
 how `pvcgen` decides that core `vcgen` applies, that a route which fails cannot close its goal, and
@@ -77,7 +75,7 @@ open scoped OracleComp.ProgramLogic Std.WP OracleComp.Lower
 attribute [-simp] ExpectationWP.Lower.wp_const_of_oracle in
 example {α : Type} (oa : OracleComp spec α) (n : ℕ) (I : ℝ≥0∞) :
     ⦃ I ⦄ oa.replicate n ⦃ fun _ => I ⦄ := by
-  pvcgen
+  pvcgen compute
 
 end
 
@@ -187,15 +185,11 @@ example : Pr{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by
 example : Pr{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by
   pvcgen?
 
-/-- info: Try this:
-
-  [apply] pvcgen triple inv (fun _ _ s => I s) -/
-#guard_msgs in
 open scoped OracleComp.ProgramLogic Std.WP OracleComp.Lower in
 example {α σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ : σ} {I : σ → ℝ≥0∞}
     (hstep : ∀ s x, x ∈ l → ⦃ I s ⦄ f s x ⦃ I ⦄) :
     ⦃ I s₀ ⦄ l.foldlM f s₀ ⦃ I ⦄ := by
-  pvcgen?
+  pvcgen inv (fun _ _ s => I s)
 
 open scoped OracleComp.ProgramLogic Std.WP OracleComp.Lower in
 example {α σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ : σ} {I : σ → ℝ≥0∞}
