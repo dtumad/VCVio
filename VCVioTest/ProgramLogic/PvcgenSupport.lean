@@ -280,7 +280,7 @@ attribute [local simp] Matrix.cons_fin_one
 theorem runRounds_proverMessage_support (msg : Bool) :
     ∀ x ∈ support (do let tr ← runRounds proverMessage msg; pure (tr, ())),
       x.1 0 = msg ∧ x.2 = () := by
-  fail_if_success pvcgen support
+  fail_if_success (pvcgen support; done)
   pvcgen
 
 /-- info: Try this:

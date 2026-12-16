@@ -16,7 +16,7 @@ public import VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr
 public import VCVio.OracleComp.SimSemantics.Append.Core
 public meta import VCVio.ProgramLogic.Tactics.Common.Core
 public meta import VCVio.ProgramLogic.Tactics.Common.Suggestions
-public meta import Lean.Elab.Tactic.VCGen.Frontend
+public import PolyFunTactic
 
 /-!
 # `pvcgen`
@@ -333,13 +333,7 @@ def normalize (args : Args) : TacticM Unit := do
 /-- Core `vcgen` under the lower reading, with the pointwise rules when `pointwise` holds, with
 the loop invariant `inv?` when one is given, and with the arguments `args`. -/
 def core (pointwise : Bool) (inv? : Option Term) (args : Args) : TacticM (TSyntax `tactic) := do
-  let specs : Syntax.TSepArray [``Lean.Parser.Tactic.simpStar, ``Lean.Parser.Tactic.simpErase,
-    ``Lean.Parser.Tactic.simpLemma] "," := .ofElems (args.map (⟨·⟩))
-  let vc ← match inv?, args.isEmpty with
-    | some t, true => `(tactic| vcgen (errorOnMissingSpec := false) invariants · $t)
-    | none, true => `(tactic| vcgen (errorOnMissingSpec := false))
-    | some t, false => `(tactic| vcgen (errorOnMissingSpec := false) [$specs,*] invariants · $t)
-    | none, false => `(tactic| vcgen (errorOnMissingSpec := false) [$specs,*])
+  let vc ← PolyFun.Pvcgen.core args inv? false
   let vc ← `(tactic| (set_option experimental.vcgen true in $vc:tactic))
   if pointwise then
     `(tactic| (open scoped OracleComp.Lower OracleComp.Lower.Pointwise in $vc:tactic))
@@ -413,9 +407,7 @@ unfolding reducible constants, and rejects a goal that is not a triple, a `wp` a
 `⊑` bound on one (`Lean.Elab.Tactic.VCGen.inferProgType?`), but only after it has prepared the
 goal for `grind`, which is costly on a large goal. The check copies core's; the *SymM Stability
 Note* of `docs/agents/program-logic.md` says what to watch at a toolchain bump. -/
-def vcgenApplies : TacticM Bool := withMainContext do
-  let target ← Sym.unfoldReducible (← instantiateMVars (← getMainTarget))
-  return (← Lean.Elab.Tactic.VCGen.inferProgType? target).isSome
+def vcgenApplies : TacticM Bool := PolyFun.Pvcgen.applies
 
 /-- Whether the target of the main goal mentions one of the constants `names`, as it stands or
 after unfolding reducible constants, the transparency at which `rw` matches. -/
@@ -695,65 +687,6 @@ def runRoute (r : Route) (inv? : Option Term) (args : Args) : TacticM Unit := do
   finish args
   ensureClosed
 
-/-- A `wp oa post ⊥` of the necessary reading that core `vcgen` left, because it has no rule for
-`oa`, as `∀ a ∈ support oa, post a` with `a` and its support hypothesis introduced
-(`OracleComp.Necessary.wp_iff_forall_support`). The `wp` of a transformer program is first the
-`wp` of its run (`OptionT.wp_apply_eq` and its siblings). `a` takes the name of the program's bound
-variable, which `vcgen` records with `binderNameHint`; the support hypothesis is inaccessible. The
-result of an `OptionT` or `ExceptT` program is split by its constructors. -/
-def openSupport : TacticM Unit := do
-  evalTactic (← `(tactic| (
-    open scoped OracleComp.Necessary in
-    repeat first
-      | refine (Std.WP.OptionT.wp_apply_eq _ _ _).mpr ?_
-      | refine (Std.WP.ExceptT.wp_apply_eq _ _ _).mpr ?_
-      | refine (Std.WP.StateT.wp_apply_eq _ _ _ _).mpr ?_
-      | refine (Std.WP.ReaderT.wp_apply_eq _ _ _ _).mpr ?_
-    refine (OracleComp.Necessary.wp_iff_forall_support _ _).mpr ?_)))
-  let g ← getMainGoal
-  let name ← g.withContext do
-    let .forallE n _ (.forallE _ _ body _) _ ← instantiateMVars (← g.getType) | return `a
-    let_expr binderNameHint _ _ _ _ binder _ := body | return n
-    let .lam n _ _ _ := binder | return n
-    return n
-  let (x, g) ← g.intro name
-  let (_, g) ← g.intro1
-  let target ← instantiateMVars (← g.getType)
-  let target := if target.isAppOfArity ``binderNameHint 6 then target.appArg! else target
-  let g ← g.replaceTargetDefEq target
-  setGoals [g]
-  unless (target.isAppOf ``Lean.Order.pushOption || target.isAppOf ``Lean.Order.pushExcept) &&
-      target.appArg!.isFVarOf x do
-    return
-  let gs ← g.cases x #[{}, { varNames := [name] }]
-  setGoals (gs.map (·.mvarId)).toList
-  evalTactic (← `(tactic| all_goals dsimp only [Lean.Order.pushOption_some,
-    Lean.Order.pushOption_none, Lean.Order.pushExcept_ok,
-    Lean.Order.pushExcept_error, binderNameHint]))
-
-/-- Core `vcgen` under the necessary reading, with the code after a conditional proved once
-(`+jp`) and with the arguments `args`, and again on each program that it has no rule for, once
-that program is replaced by its support (`openSupport`), for at most `fuel` programs in
-sequence. -/
-partial def necessaryVCGen (args : Args) (fuel : Nat) : TacticM Unit := do
-  if ← vcgenApplies then
-    let specs : Syntax.TSepArray [``Lean.Parser.Tactic.simpStar, ``Lean.Parser.Tactic.simpErase,
-      ``Lean.Parser.Tactic.simpLemma] "," := .ofElems (args.map (⟨·⟩))
-    let vc ← if args.isEmpty then `(tactic| vcgen +jp (errorOnMissingSpec := false))
-      else `(tactic| vcgen +jp (errorOnMissingSpec := false) [$specs,*])
-    evalTactic (← `(tactic| (open scoped Std.WP OracleComp.Necessary in
-      set_option experimental.vcgen true in $vc:tactic)))
-  if fuel == 0 then return
-  let mut goals := #[]
-  for g in ← getGoals do
-    setGoals [g]
-    if (← instantiateMVars (← g.getType)).isAppOf ``Std.WP.wp then
-      let s ← saveState
-      try openSupport; necessaryVCGen args (fuel - 1)
-      catch _ => s.restore (restoreInfo := true)
-    goals := goals ++ (← getGoals)
-  setGoals goals.toList
-
 /-- The `compute` route on the main goal: the goal is evaluated once by the exact equations, and
 then either finished by arithmetic or compared pointwise. When neither closes a goal that runs a
 handler, its whole runs of standard handlers are rewritten (`runs`), and the result is evaluated
@@ -784,7 +717,7 @@ def computeRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := d
   return (false, left?)
 
 /-- The `support` route on the main goal: a support goal as `wp oa p ⊥` in the necessary reading,
-stepped by `necessaryVCGen`, and each verification condition finished with the arguments `args`,
+stepped by `PolyFun.Pvcgen.supportVCs`, with each condition finished using `args`,
 or else by `grind`. `simp_all` does not split the disjunction of branches that the code after a
 conditional assumes, and `grind` does.
 Returns whether it closed the goal and, if not, the state with the conditions that the finish
@@ -794,10 +727,10 @@ def supportRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := d
   let s₀ ← saveState
   try withoutRecover do
     unless ← prepareSupport do return (false, none)
-    evalTactic (← `(tactic| (
-      try simp -zetaHave only [mem_finSupport_iff_mem_support]
-      refine (OracleComp.Necessary.wp_iff_forall_support _ _).mp ?_)))
-    necessaryVCGen args 32
+    evalTactic (← `(tactic| try simp -zetaHave only [mem_finSupport_iff_mem_support]))
+    evalTactic (← `(tactic| refine (OracleComp.Necessary.wp_iff_forall_support _ _).mp ?_))
+    withOptions (fun opts => opts.setBool `experimental.vcgen true) do
+      PolyFun.Pvcgen.supportVCs args none
     let mut rest := #[]
     for g in ← getGoals do
       setGoals [g]
@@ -1122,7 +1055,7 @@ def Route.ofKeyword? (s : String) : Option Route :=
 /-- The arguments in the optional `[...]` node `stx` of `pvcgen`, and their text. -/
 def argsOf (stx : Syntax) : Args × String :=
   if stx.getNumArgs == 0 then (#[], "") else
-    (stx[0][1].getSepArgs, ((stx[0].unsetTrailing.reprint.getD "").trimAscii).toString)
+    (PolyFun.Pvcgen.arguments stx, ((stx[0].unsetTrailing.reprint.getD "").trimAscii).toString)
 
 /-- The replay text `text` of a route, `pvcgen r …`, with the arguments `argsText` after the
 route. -/
@@ -1134,78 +1067,14 @@ def textWithArgs (argsText text : String) : String :=
 
 end OracleComp.ProgramLogic.Pvcgen
 
-/-- A route of `pvcgen`; see `pvcgen`. -/
-syntax pvcgenRoute := &"support" <|> &"triple" <|> &"pointwise" <|> &"lower" <|> &"compute" <|>
-  &"programs"
-
-/-- The arguments of `pvcgen`, in the form of `simp [...]` and core `vcgen [...]`; see `pvcgen`. -/
-syntax pvcgenArgs := " [" withoutPosition((Lean.Parser.Tactic.simpStar <|>
-  Lean.Parser.Tactic.simpErase <|> Lean.Parser.Tactic.simpLemma),*,?) "]"
-
-/-- `pvcgen` closes a unary goal about an `OracleComp` computation: a triple `⦃pre⦄ oa ⦃post⦄`, a
-bound `pre ≤ wp oa post`, a goal about event probabilities such as `Pr{let x ← oa}[p x] = 1`,
-`r ≤ Pr{let x ← oa}[p x]`, an equality of two events or `oa =ᵈ ob`, or a support goal
-`∀ x ∈ support oa, p x`. It hands the goal to core `vcgen`, as a triple or in the necessary reading,
-or evaluates it with the exact `wp` equations. Each goal takes the first of these routes that closes
-it, in this order, except that a comparison of two expectations tries `compute` before `pointwise`
-and `lower`:
-
-* `support`: `∀ x ∈ support oa, p x`, `∀ x ∈ finSupport oa, p x`, `∀ x, CanReturn oa x → p x`,
-  `AllOutputs p oa` or `support oa ⊆ s`, as `wp oa p ⊥` in the necessary reading, stepped by core
-  `vcgen`, with the support of each program that `vcgen` has no rule for, and with the code after
-  a conditional proved once for all its branches. When the finish and `grind` cannot
-  close every condition, `pvcgen` tries no other route, only the finishing `simp` on the goal as
-  stated, and otherwise leaves the conditions, with the program's bound variables named as in the
-  program.
-* `triple`: core `vcgen` on the triple as stated. A `List.foldlM` loop without an invariant tries
-  the postcondition of the goal, and that of each hypothesis about the loop body, as the
-  invariant.
-* `pointwise`: an event of probability one, or a lower bound on an event, as a core triple,
-  stepped with the pointwise rules of the lower reading.
-* `lower`: a lower bound on an event as a core triple, stepped with the exact rules.
-* `compute`: events as expectations, evaluated by the exact `wp` equations; a comparison of two
-  expectations of one program is compared pointwise on its support. A logged run, or a run of
-  the lazy random oracle, is rewritten into the program it runs when evaluation alone does not
-  close the goal. A bound `Pr{…}[p] ≤ Pr{…}[q] + ε` tries the complement of the premise of each
-  hypothesis `∀ x, A x → …` as a bad event off which `p` implies `q`.
-* `programs`: queries and simulations put in normal form for `simp`.
-
-A finish closes what each route leaves: `grind` a statement of logic about the support of opaque
-programs, and a finishing `simp` the arithmetic, reindexing a sum along a bijection that it finds
-in the body, such as `k ↦ m ^^^ k`, and splitting a conditional that remains, such as
-`if b = true then n else 0` in a returned value. While `pvcgen` runs, the lemmas of the simp set
-`pvcgen_simp` are in the default simp set. If no route closes the goal and the evaluated goal
-looks up a cache at a query other than the one stored there, `pvcgen` splits on
-whether the two queries are equal and tries the routes on each case, up to two nested splits.
-Otherwise it leaves the goal as far as evaluation takes it, with expectations and triples of
-indicators read back as events by the simp set `wp_to_prEvent`, which `simp only [wp_to_prEvent]`
-also applies. `pvcgen` acts on every goal.
-
-Variants:
-* `pvcgen [h, foo, ← bar]` takes arguments as `simp [...]` and core `vcgen [...]` do: lemmas,
-  hypotheses, definitions to unfold, `←` and `↓` lemmas, `*` and erasures `-foo`. The goal and
-  the hypotheses are first rewritten with them, as by `simp only [...] at *`, except that a
-  hypothesis among them is not rewritten by itself; core `vcgen` uses
-  a triple among them as the specification of its program and an equation to rewrite the
-  program; and the finishing `simp` uses them all. The arguments come after a route and before
-  an invariant: `pvcgen r [h] inv I`.
-* `pvcgen r`, for a route `r` above, tries only that route, which must close the goal.
-* `pvcgen inv I` passes the loop invariant `I` to core `vcgen`, in core's form: a function of
-  the prefix and suffix of the list, the loop state and, under `StateT`, the program state, such
-  as `fun pref suff s => I s` for `List.foldlM`. If no route closes the goal, it leaves the
-  verification conditions that core `vcgen` cannot close. `pvcgen r inv I` combines the two for
-  the routes `triple`, `pointwise` and `lower`.
-* `pvcgen using cut` lowers an event to a triple, splits the bind of the triple with the
-  intermediate postcondition `cut` (`triple_bind`), and runs `pvcgen` on both goals; with
-  arguments, `pvcgen [h] using cut`.
-* `pvcgen?` runs `pvcgen` and suggests the route that closed each goal, as `pvcgen r` or
-  `pvcgen triple inv I`; with arguments, `pvcgen? [h]`, the suggestion keeps them. -/
-syntax (name := pvcgen) "pvcgen" (ppSpace pvcgenRoute)? (pvcgenArgs)?
-  (ppSpace &"inv" ppSpace term)? : tactic
-@[inherit_doc pvcgen, tactic_alt pvcgen]
-syntax (name := pvcgenUsing) "pvcgen" (pvcgenArgs)? " using " term : tactic
-@[inherit_doc pvcgen, tactic_alt pvcgen]
-syntax (name := pvcgenQuestion) "pvcgen?" (pvcgenArgs)? : tactic
+/-- Use the pointwise lower-bound specifications for every draw. -/
+syntax &"pointwise" : pvcgenRoute
+/-- Turn a lower bound on an event into a triple. -/
+syntax &"lower" : pvcgenRoute
+/-- Evaluate expectations by the exact equations. -/
+syntax &"compute" : pvcgenRoute
+/-- Normalize queries and simulations. -/
+syntax &"programs" : pvcgenRoute
 
 namespace OracleComp.ProgramLogic.Pvcgen
 
@@ -1228,7 +1097,7 @@ arguments. -/
   normalize args
   let ev ← eventTriple
   evalTactic (← `(tactic|
-    ((try $ev:tactic); refine OracleComp.ProgramLogic.triple_bind (cut := $cut) ?_ ?_)))
+    ((try $ev:tactic); refine Std.WP.Triple.bind _ _ $cut ?_ ?_)))
   discard <| run none none args
 
 /-- Elaborate `pvcgen?`, with optional arguments. -/

@@ -220,11 +220,10 @@ only when it mentions `simulateQ`.
    (`mem_finSupport_iff_mem_support`), `∀ x, CanReturn oa x → p x`, `AllOutputs p oa` or
    `support oa ⊆ s`, as `wp oa p ⊥` in the necessary reading
    (`OracleComp.Necessary.wp_iff_forall_support`, and the others by definition), stepped by core
-   `vcgen` with the `@[spec]` rules of `Unary/WP/NecessarySpecs.lean`. Where `vcgen` stops at a
-   program it has no rule for, the route replaces the program by its support, as `Spec.ofSupport`
-   would: it introduces the output, named after the program's bound variable, and its support
-   hypothesis, inaccessible; splits the result of an `OptionT` or `ExceptT` program by its
-   constructors; and runs `vcgen` again. A specification passed as an argument, such as
+   `vcgen` with the `@[spec]` rules of `Unary/WP/NecessarySpecs.lean`. PolyFun supplies the
+   `pvcgen` syntax and the call to core. In `MonadAttach.DemonicSpec`, low-priority rules give
+   the continuation an output and its support hypothesis. The transformer rules separate
+   acceptance from rejection and preserve the error payload. A specification passed as an argument, such as
    `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The code
    after a conditional is proved once (`vcgen +jp`), under the disjunction of the branches that
    reach it: `n` conditionals in sequence leave one condition with `n` disjunctions, not `2ⁿ`
