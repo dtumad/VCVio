@@ -53,7 +53,8 @@ of two expectations tries `compute` before `pointwise` and `lower`:
   bound that holds on every path.
 * **`lower`.** `r ≤ Pr{let x ← oa}[p x]` as the same triple, stepped with the exact rules, which
   keep the value of a fractional event.
-* **`compute`.** Any other event is an expectation (`prEvent_eq_wp`), which the exact `wp`
+* **`compute`.** A bound on every continuation in the context bounds the event before the
+  draw is evaluated. Any other event is an expectation (`prEvent_eq_wp`), which the exact `wp`
   equations evaluate (`ExactWPMonad.wp_bind` and its siblings), together with the equations of
   the oracle primitives, loops and simulations. A comparison of two expectations of one program
   becomes a comparison of their postconditions on its support (`wp_mono_of_support`). The goal is
@@ -754,6 +755,18 @@ partial def necessaryVCGen (args : Args) (fuel : Nat) : TacticM Unit := do
     goals := goals ++ (← getGoals)
   setGoals goals.toList
 
+/-- A bound on every continuation also bounds the event after the draw. Keep the
+continuation folded so that a hypothesis about it still matches, even for a uniform draw
+whose expectation computes to an average. -/
+def continuationBound : TacticM Unit := withMainContext do
+  let_expr LE.le _ _ lhs _ := ← instantiateMVars (← getMainTarget) | failure
+  guard (lhs.isAppOf ``prEvent)
+  evalTactic (← `(tactic| (
+    try rw [← map_bind]
+    first
+    | (apply prEvent_bind_le_of_forall_le; assumption)
+    | (apply prEvent_bind_le_of_forall_le_of_support; assumption))))
+
 /-- The `compute` route on the main goal: the goal is evaluated once by the exact equations, and
 then either finished by arithmetic or compared pointwise. When neither closes a goal that runs a
 handler, its whole runs of standard handlers are rewritten (`runs`), and the result is evaluated
@@ -763,6 +776,7 @@ reaches the recursion limit. When the evaluation itself reaches it, there is no 
 `pvcgen` leaves the goal as it was. -/
 def computeRoute (args : Args) : TacticM (Bool × Option Tactic.SavedState) := do
   let s₀ ← saveState
+  if ← closes continuationBound then return (true, none)
   let left? ← match ← attempt (do evalTactic (← compute)) with
     | .closed => return (true, none)
     | .recursionLimit => pure none

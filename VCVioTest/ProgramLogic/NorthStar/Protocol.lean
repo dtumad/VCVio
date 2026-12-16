@@ -23,7 +23,7 @@ average over a uniform one.
 
 | | `pvcgen` alone | with a hint | gap |
 |---|---|---|---|
-| Interactive protocols | 6 | 0 | 8 |
+| Interactive protocols | 7 | 0 | 7 |
 
 A single challenge query closes, since the sum of handlers routes a query by its summand, and so
 does a bound after an opaque prefix whose continuations are bounded by a hypothesis. A program
@@ -32,7 +32,7 @@ lifted into one summand runs as under that summand's handler: `pvcgen` rewrites 
 `pvcgen_simp`, after the default simp set has written `liftComp` as `liftM`. These equations are
 not `@[simp]`, since as global rules they change the normal form other proofs rely on. The goals
 `pvcgen` leaves state membership in a support as `MonadAttach.CanReturn`, in the hypotheses too.
-The gaps have three causes.
+The gaps have two causes.
 
 * **Events of an `OptionT` run decided by its support.** An event of `OptionT.mk mx` has
   probability one, zero or more than zero exactly when a condition on the support of `mx` holds
@@ -43,9 +43,6 @@ The gaps have three causes.
 * **The support of an `OptionT` bind.** `pvcgen` unfolds `(ob >>= oc).run` to
   `Option.elimM ob.run (pure none) fun b => (oc b).run` and does not split membership in its
   support on the first stage.
-* **A bound after a uniform draw.** `pvcgen` writes the draw as an average
-  `(∑' a, _) / Nat.card α` before it uses the bound in context, the step that the `Calculation`
-  tier also misses (`prEvent_bind_le_of_forall_le`).
 -/
 
 public section
@@ -222,14 +219,11 @@ example {ι α β : Type} {spec : OracleSpec ι} (H : QueryImpl spec ProbComp)
     Pr{let b ← simulateQ H pre; let x ← simulateQ H (k b)}[ev x] ≤ ε := by
   pvcgen
 
-/- gap(pvcgen, 2026-12-07): a bound for every challenge bounds the event after a uniform challenge.
-`pvcgen` stops at `(∑' a, wp⟦f a⟧ _) / Nat.card α ≤ ε`. Missing: `prEvent_bind_le_of_forall_le`. -/
+/-- A bound for every challenge bounds the average over a uniform challenge. -/
 example {α β : Type} [SampleableType α] (f : α → ProbComp β) (q : β → Prop) (ε : ℝ≥0∞)
     (h : ∀ a, Pr{let x ← f a}[q x] ≤ ε) :
     Pr{let a ← $ᵗ α; let x ← f a}[q x] ≤ ε := by
-  fail_if_success (pvcgen; done)
-  refine le_trans (le_of_eq ?_) (prEvent_bind_le_of_forall_le ($ᵗ α) f q h)
-  simp [prEvent_bind_eq_tsum_prEvent]
+  pvcgen
 
 /- gap(pvcgen, 2026-12-07): an event of an `OptionT` program has positive probability exactly when
 some possible present value satisfies it. Missing: `OptionT.prEvent_mk_pos_iff`. -/

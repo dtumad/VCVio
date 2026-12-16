@@ -256,7 +256,10 @@ only when it mentions `simulateQ`.
    the pointwise rules (`OracleComp.Lower.Pointwise`), which descend through every draw.
 4. `lower`: `r ≤ Pr{…}[…]` as a triple, stepped with the exact rules, which keep the value of a
    fractional event.
-5. `compute`: every event as an expectation (`prEvent_eq_wp`), evaluated by the `ExactWPMonad`
+5. `compute` first tries a bound on every continuation from the context, including one
+   restricted to the support of the first draw. This keeps the bound visible before a uniform
+   draw becomes an average. Otherwise it reads every event as an expectation
+   (`prEvent_eq_wp`), evaluated by the `ExactWPMonad`
    equations and the oracle, loop and simulation equations of `Unary/HoareTriple.lean` and
    `Unary/SimulateQ.lean`, uniform draws as finite averages. The goal is evaluated once, and both
    the finishing `simp` and the comparison start from that evaluation. A comparison of two
