@@ -224,7 +224,8 @@ only when it mentions `simulateQ`.
    program it has no rule for, the route replaces the program by its support, as `Spec.ofSupport`
    would: it introduces the output, named after the program's bound variable, and its support
    hypothesis, inaccessible; splits the result of an `OptionT` or `ExceptT` program by its
-   constructors; and runs `vcgen` again. A specification passed as an argument, such as
+   constructors, simplifies `pushOption` or `pushExcept` on each constructor and runs `vcgen`
+   again. A specification passed as an argument, such as
    `Spec.ofSupport (verify _ _).run`, takes precedence, and that run is then not split. The code
    after a conditional is proved once (`vcgen +jp`), under the disjunction of the branches that
    reach it: `n` conditionals in sequence leave one condition with `n` disjunctions, not `2ⁿ`

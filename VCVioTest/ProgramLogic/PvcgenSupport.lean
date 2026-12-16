@@ -220,6 +220,14 @@ example (prove : ProbComp Msg) (verify : Msg → ExceptT String ProbComp Stmt) (
     ∀ x ∈ support (do let m ← prove; (verify m).run), ∀ s, x = .ok s → rel s := by
   pvcgen
 
+/- A successful first stage exposes another opaque transformer program. -/
+example (prove : ExceptT String ProbComp Msg) (verify : Msg → ExceptT String ProbComp Stmt)
+    (rel : Stmt → Prop)
+    (hp : ∀ o ∈ support prove.run, ∃ m, o = .ok m)
+    (hv : ∀ m, ∀ o ∈ support (verify m).run, ∃ s, o = .ok s ∧ rel s) :
+    ∀ o ∈ support (prove >>= verify).run, ∃ s, o = .ok s ∧ rel s := by
+  pvcgen support
+
 /- An `OptionT` run in the middle of the program. -/
 example (prove : ProbComp Msg) (verify : Msg → OptionT ProbComp Stmt) (f : Stmt → ℕ) :
     ∀ x ∈ support (do

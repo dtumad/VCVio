@@ -727,7 +727,7 @@ def openSupport : TacticM Unit := do
     return
   let gs ← g.cases x #[{}, { varNames := [name] }]
   setGoals (gs.map (·.mvarId)).toList
-  evalTactic (← `(tactic| all_goals dsimp only [Lean.Order.pushOption_some,
+  evalTactic (← `(tactic| all_goals simp only [Lean.Order.pushOption_some,
     Lean.Order.pushOption_none, Lean.Order.pushExcept_ok,
     Lean.Order.pushExcept_error, binderNameHint]))
 
