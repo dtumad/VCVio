@@ -23,8 +23,8 @@ depends are functions of one encoded input, so one certificate covers every secu
 
 ## Main definitions
 
-* `VCVioFrontier.oracleLens`: the interface of uniform draws and one typed oracle, written on words
-  by a bounded codec.
+* `VCVioFrontier.oracleLens`, `oracleLens₂`: the interface of uniform draws and one or two typed
+  oracles, written on words by bounded codecs.
 * `VCVioFrontier.drawImpl`, `drawImplFree`: the simulation that answers the typed calls by a given
   program, with or without state, and forwards the draws.
 
@@ -32,6 +32,8 @@ depends are functions of one encoded input, so one certificate covers every secu
 
 * `VCVioFrontier.isOraclePPTAlong_run_simulateQ`, `isOraclePPTAlong_simulateQ`: a strict PPT
   adversary simulated by a strict PPT program is strict PPT.
+* `VCVioFrontier.isOraclePPTAlong_simulateQ_add`: the case of two oracles, each certified on its
+  own.
 * `VCVioFrontier.isOraclePPTAlong_liftM`, `isOraclePPTAlong_query`: draws and typed calls.
 * `VCVioFrontier.isOraclePPTAlong_mapLens_translateLens`: sending each call `p` as the call `f p`.
 * `VCVioFrontier.isOraclePPTAlong_runWithLoggedOracle`: an adversary run against a strict PPT
@@ -74,6 +76,27 @@ interface. -/
     | .inl n => W.draw n
     | .inr p => H p
 
+/-- The interface of uniform draws and two typed oracles, as PolyFun's interface of draws and calls
+of one of two kinds. -/
+@[expose] def probOracleLens₂ (P R P' R' : Type) :
+    Lens (unifSpec + (P →ₒ R) + (P' →ₒ R')).toPFunctor
+      (probOracle (Cslib.OracleSpec.sum (fun _ : P => R) fun _ : P' => R')) :=
+  (fun
+    | .inl (.inl n) => .inl n
+    | .inl (.inr p) => .inr (.inl p)
+    | .inr p => .inr (.inr p)) ⇆ fun
+    | .inl (.inl _) => id
+    | .inl (.inr _) => id
+    | .inr _ => id
+
+/-- The interface of uniform draws and two typed oracles, written on words by a codec for each. -/
+@[expose] def oracleLens₂ {Op' P' R' : Type} (c : BoundedCodec Op P fun _ => R)
+    (c' : BoundedCodec Op' P' fun _ => R') :
+    WordLens (Op ⊕ Op') (unifSpec + (P →ₒ R) + (P' →ₒ R')).toPFunctor where
+  toLens := (c.sum c').wordLens.toLens ∘ₗ probOracleLens₂ P R P' R'
+  draw n := (unifSpec + (P →ₒ R) + (P' →ₒ R')).query (.inl (.inl n))
+  mapLens_draw _ := rfl
+
 /-- A closed program with its draws made through `oracleLens c` is the program lifted to the
 interface. -/
 theorem sample_oracleLens (c : BoundedCodec Op P fun _ => R) (p : ProbComp α) :
@@ -108,6 +131,22 @@ theorem simulateQ_drawImplFree (W : WordLens Op spec.toPFunctor) (H : P → Orac
   funext t
   rcases t with n | p <;> exact (id_map _).symm
 
+/-- Simulation of two typed oracles is the fold of the relabelled program by the handler that
+answers each kind of call by its own program and forwards draws. -/
+theorem simulateQ_drawImplFree_add {P' R' : Type} (W : WordLens Op spec.toPFunctor)
+    (H : P → OracleComp spec R) (H' : QueryImpl (P' →ₒ R') (OracleComp spec))
+    (oa : OracleComp (unifSpec + (P →ₒ R) + (P' →ₒ R')) α) :
+    simulateQ (drawImplFree W H + H') oa =
+      (FreeM.mapLens (probOracleLens₂ P R P' R') oa).liftM
+        (W.forwardDrawsFree (spec := Cslib.OracleSpec.sum (fun _ : P => R) fun _ : P' => R') fun
+          | .inl p => H p
+          | .inr p => H' p) := by
+  unfold simulateQ
+  rw [FreeM.liftM_mapLens]
+  congr 1
+  funext t
+  rcases t with (n | p) | p <;> exact (id_map _).symm
+
 end Interface
 
 variable {X Op Ext : Type} [DecidableEq Op] [DecidableEq Ext] {ι : X → Type}
@@ -122,6 +161,17 @@ theorem isOraclePPTAlong_oracleLens_iff {oa : ∀ x, OracleComp (unifSpec + (P x
     IsOraclePPTAlong (fun x => oracleLens (c x)) input encA oa ↔
       IsOraclePPTAlong (fun x => (c x).wordLens) input encA
         fun x => FreeM.mapLens (probOracleLens (P x) (R x)) (oa x) :=
+  ⟨fun h => h.of_mapLens_eq fun _ => (FreeM.mapLens_mapLens ..).symm,
+    fun h => h.of_mapLens_eq fun _ => FreeM.mapLens_mapLens ..⟩
+
+/-- A program with two typed oracles is certified exactly when its relabelling in PolyFun's
+interface of draws and calls of one of two kinds is. -/
+theorem isOraclePPTAlong_oracleLens₂_iff {Op' : Type} [DecidableEq Op'] {P' R' : X → Type}
+    {c' : ∀ x, BoundedCodec Op' (P' x) fun _ => R' x}
+    {oa : ∀ x, OracleComp (unifSpec + (P x →ₒ R x) + (P' x →ₒ R' x)) (α x)} :
+    IsOraclePPTAlong (fun x => oracleLens₂ (c x) (c' x)) input encA oa ↔
+      IsOraclePPTAlong (fun x => ((c x).sum (c' x)).wordLens) input encA
+        fun x => FreeM.mapLens (probOracleLens₂ (P x) (R x) (P' x) (R' x)) (oa x) :=
   ⟨fun h => h.of_mapLens_eq fun _ => (FreeM.mapLens_mapLens ..).symm,
     fun h => h.of_mapLens_eq fun _ => FreeM.mapLens_mapLens ..⟩
 
@@ -159,6 +209,26 @@ theorem isOraclePPTAlong_simulateQ (hc : BoundedCodec.IsUniform input operation 
     IsOraclePPTAlong W input encA fun x => simulateQ (drawImplFree (W x) (H x)) (oa x) :=
   ((isOraclePPTAlong_oracleLens_iff.mp hoa).liftM_forwardDraws hc hH).of_eq
     fun x => (simulateQ_drawImplFree (W x) (H x) (oa x)).symm
+
+/-- **Simulation of two oracles.** A strict PPT adversary with two typed oracles, each answered by a
+strict PPT program, is strict PPT over the interface of those programs. Each oracle is certified on
+its own. -/
+theorem isOraclePPTAlong_simulateQ_add {Op' : Type} [DecidableEq Op'] {P' R' : X → Type}
+    {operation₂ : Op' ↪ List Bool} {encP' : ∀ x, P' x ↪ List Bool}
+    {c' : ∀ x, BoundedCodec Op' (P' x) fun _ => R' x}
+    (hc : BoundedCodec.IsUniform input operation c encP)
+    (hc' : BoundedCodec.IsUniform input operation₂ c' encP')
+    {oa : ∀ x, OracleComp (unifSpec + (P x →ₒ R x) + (P' x →ₒ R' x)) (α x)}
+    {H : ∀ x, P x → OracleComp (spec x) (R x)}
+    {H' : ∀ x, QueryImpl (P' x →ₒ R' x) (OracleComp (spec x))}
+    (hoa : IsOraclePPTAlong (fun x => oracleLens₂ (c x) (c' x)) input encA oa)
+    (hH : IsOraclePPTAlong (X := Σ x, P x) (fun y => W y.1) (encSigma input encP)
+      (fun y => (c y.1).encodeReply y.2) fun y => H y.1 y.2)
+    (hH' : IsOraclePPTAlong (X := Σ x, P' x) (fun y => W y.1) (encSigma input encP')
+      (fun y => (c' y.1).encodeReply y.2) fun y => H' y.1 y.2) :
+    IsOraclePPTAlong W input encA fun x => simulateQ (drawImplFree (W x) (H x) + H' x) (oa x) :=
+  ((isOraclePPTAlong_oracleLens₂_iff.mp hoa).liftM_forwardDraws (hc.sum hc') (.sum hH hH')).of_eq
+    fun x => (simulateQ_drawImplFree_add (W x) (H x) (H' x) (oa x)).symm
 
 /-! ## Draws, calls and relabelled calls -/
 

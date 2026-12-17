@@ -9,5 +9,6 @@ public import VCVioFrontier.OracleComp.Measure
 public import VCVioFrontier.OracleComp.OraclePPT
 public import VCVioFrontier.OracleComp.RandomOracle
 public import VCVioFrontier.OracleComp.Realization
+public import VCVioFrontier.Schemes.EncryptThenMac
 public import VCVioFrontier.Schemes.HashAndMac
 public import VCVioFrontier.Schemes.HashAndSign

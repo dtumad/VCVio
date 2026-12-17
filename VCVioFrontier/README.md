@@ -253,10 +253,19 @@ the parameter.
 `HashAndMac.secureAgainst_unforgeableAdvantage` and
 `HashAndSign.secureAgainst_unforgeableAdvantage` combine the bound with the certificates. The scheme
 is unforgeable against strict PPT forgers if the short-message scheme is, and if the hash is
-collision resistant against strict PPT finders. [Typed programs and the closure rules](VCVioFrontier/OracleComp/OraclePPT.lean) ·
+collision resistant against strict PPT finders.
+
+VCVio's `EncryptThenMac.IND_CCA_Advantage_le` uses a CPA adversary and a forger. The CPA adversary
+runs a CCA adversary, which has two oracles, for challenges and for decryption. `oracleLens₂` writes
+both on words, and `isOraclePPTAlong_simulateQ_add` certifies their simulation from a certificate
+for each. `EncryptThenMac.isOraclePPTAlong_cpaReduction` follows from the efficiency of the MAC
+alone. The forger, `EncryptThenMac.forger`, has no certificate yet.
+[Typed programs and the closure rules](VCVioFrontier/OracleComp/OraclePPT.lean) ·
 [Hash-and-MAC](VCVioFrontier/Schemes/HashAndMac.lean) ·
 [Hash-and-Sign](VCVioFrontier/Schemes/HashAndSign.lean) ·
-[A family of schemes](VCVioFrontierTest/Schemes/HashAndMac.lean) ·
+[Encrypt-then-MAC](VCVioFrontier/Schemes/EncryptThenMac.lean) ·
+[A family of hash and MAC schemes](VCVioFrontierTest/Schemes/HashAndMac.lean) ·
+[A family of encryption schemes](VCVioFrontierTest/Schemes/EncryptThenMac.lean) ·
 [Original reductions](../VCVio/Schemes/HashAndMac.lean)
 
 ## Build
