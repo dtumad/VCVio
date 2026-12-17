@@ -224,10 +224,40 @@ law](VCVioFrontier/CryptoFoundations/MerkleTree/SaltedCommit.lean) · [An honest
 output size](VCVioFrontierTest/CryptoFoundations/MerkleSaltedCommit.lean) · [Original
 commitment](../VCVio/CryptoFoundations/MerkleTree/Salted/Defs.lean)
 
+## Certify the reductions of a security theorem
+
+VCVio's theorem `HashAndMac.unforgeableAdvantage_le` bounds a forger against the Hash-and-MAC scheme
+by two reductions: a forger against the short-message MAC and a collision finder against the hash.
+Both run the given forger. The first hashes each tagging query and forwards it, and the second
+answers each query with a tag of its own, logs it and then searches the log.
+`HashAndMac.isOraclePPTAlong_macReduction` and `HashAndMac.isPPTOn_crReduction` prove the two
+reductions strict PPT when the given forger is. `HashAndSign.isOraclePPTAlong_reductionMain` and
+`HashAndSign.isPPTOn_crReductionMain` do the same for the programs of the four Hash-and-Sign
+reductions, against unforgeability and strong unforgeability.
+
+The certificates are about the typed programs that the security theorems name. Their message,
+digest, key and tag types depend on one encoded input, such as a security parameter. A codec writes
+each oracle query as an operation and a word, and reads the reply from a word. `oracleLens` is that
+lens for VCVio's `unifSpec + (X →ₒ Y)`, with draws sent as coin flips. A typed adversary is strict
+PPT relative to its oracle when its relabelling along the lens is strict oracle PPT in
+cslib-frontier's sense (PolyFun's `IsOraclePPTAlong`).
+
+Each proof names the parts of the reduction. PolyFun's closure theorem for stateful packages covers
+running the forger: an efficient adversary run against an efficient package is efficient.
+`isOraclePPTAlong_mapLens_translateLens` is its case for a reduction that translates queries, and
+`isOraclePPTAlong_runWithLoggedOracle` the case for one that answers and logs them. The remaining
+hypotheses say that the given forger, the hash, the key generation and the tagging or signing
+algorithm are efficient. The regression discharges all of them for a family whose strings grow with
+the parameter. [Typed programs and the closure rules](VCVioFrontier/OracleComp/OraclePPT.lean) ·
+[Hash-and-MAC](VCVioFrontier/Schemes/HashAndMac.lean) ·
+[Hash-and-Sign](VCVioFrontier/Schemes/HashAndSign.lean) ·
+[A family of schemes](VCVioFrontierTest/Schemes/HashAndMac.lean) ·
+[Original reductions](../VCVio/Schemes/HashAndMac.lean)
+
 ## Build
 
 Import `VCVioFrontier` for the probability, machine and security bridges and the extractor,
-verifier and salted-tree certificates.
+verifier, salted-tree and reduction certificates.
 Import `VCVioFrontierExamples` for the worked OTP and ElGamal proofs. The stable root and
 Aeneas use root PolyFun on Lean 4.37.0. Frontier selects PolyFun and PolyFunFrontier together
 on cslib-frontier’s Lean 4.37.0-rc2, CSLib and Mathlib pins. Use a separate worktree for the nested
