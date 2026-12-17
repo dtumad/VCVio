@@ -917,7 +917,7 @@ instances, and `vcgen`. The unary carriers in `Unary/WP/` consume these directly
 - `open scoped ExpectationWP.Lower` selects expectation in `ℝ≥0∞`
   for any lawful monad with `LawfulEvalDistSemantics`. It also selects this carrier over
   core `Prop` interpretations for monads such as `Option`. Its module is
-  `VCVio.ProgramLogic.Unary.WP.Measure`.
+  `PolyFun.Control.Do.Expectation`, re-exported by `VCVio.ProgramLogic.Unary.WP.Measure`.
 - `open scoped OracleComp.Necessary` selects the necessary reading: a postcondition at every
   possible output.
 - `open scoped OracleComp.Probabilistic` selects the restricted algebra on `Set.Iic 1`.
