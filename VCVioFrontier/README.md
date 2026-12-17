@@ -248,7 +248,12 @@ running the forger: an efficient adversary run against an efficient package is e
 `isOraclePPTAlong_runWithLoggedOracle` the case for one that answers and logs them. The remaining
 hypotheses say that the given forger, the hash, the key generation and the tagging or signing
 algorithm are efficient. The regression discharges all of them for a family whose strings grow with
-the parameter. [Typed programs and the closure rules](VCVioFrontier/OracleComp/OraclePPT.lean) ·
+the parameter.
+
+`HashAndMac.secureAgainst_unforgeableAdvantage` and
+`HashAndSign.secureAgainst_unforgeableAdvantage` combine the bound with the certificates. The scheme
+is unforgeable against strict PPT forgers if the short-message scheme is, and if the hash is
+collision resistant against strict PPT finders. [Typed programs and the closure rules](VCVioFrontier/OracleComp/OraclePPT.lean) ·
 [Hash-and-MAC](VCVioFrontier/Schemes/HashAndMac.lean) ·
 [Hash-and-Sign](VCVioFrontier/Schemes/HashAndSign.lean) ·
 [A family of schemes](VCVioFrontierTest/Schemes/HashAndMac.lean) ·

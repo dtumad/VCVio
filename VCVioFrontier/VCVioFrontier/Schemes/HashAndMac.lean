@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 
+public import VCVio.CryptoFoundations.Asymptotics.Security
 public import VCVio.Schemes.HashAndMac
 public import VCVioFrontier.OracleComp.OraclePPT
 
@@ -28,6 +29,8 @@ alike.
   PPT relative to its tagging oracle, if the hash and its key generation are efficient.
 * `HashAndMac.isPPTOn_crReduction`: the collision finder is strict PPT in the input and the hash
   key, if the hash, the tagging algorithm and the key generation of the MAC are efficient.
+* `HashAndMac.secureAgainst_unforgeableAdvantage`: the scheme is unforgeable against strict PPT
+  forgers, if the MAC is and the hash is collision resistant against strict PPT finders.
 -/
 
 public section
@@ -36,6 +39,8 @@ open PFunctor OracleSpec OracleComp CollisionResistance Turing.MultiTapeTM Cslib
 open VCVioFrontier
 
 namespace HashAndMac
+
+section Certificates
 
 variable {X Op Op' : Type} [DecidableEq Op] [DecidableEq Op'] {M D K Kh T : X → Type}
   {input : X ↪ List Bool} {operation : Op ↪ List Bool} {operation' : Op' ↪ List Bool}
@@ -119,5 +124,54 @@ theorem isPPTOn_crReduction [∀ x, DecidableEq (M x)] [∀ x, DecidableEq (D x)
           (adversary y.1).main) hfind).of_eq fun y => ?_)
   simp [crReduction, map_eq_bind_pure_comp, MacAlg.runWithTaggingOracle_eq_runWithLoggedOracle,
     scheme]
+
+end Certificates
+
+section Asymptotic
+
+variable {Op Op' : Type} [DecidableEq Op] [DecidableEq Op'] {M D K Kh T : ℕ → Type}
+  {operation : Op ↪ List Bool} {operation' : Op' ↪ List Bool}
+  {encM : ∀ n, M n ↪ List Bool} {encD : ∀ n, D n ↪ List Bool} {encK : ∀ n, K n ↪ List Bool}
+  {encKh : ∀ n, Kh n ↪ List Bool} {encT : ∀ n, T n ↪ List Bool}
+  {c : ∀ n, BoundedCodec Op (M n) fun _ => T n} {d : ∀ n, BoundedCodec Op' (D n) fun _ => T n}
+
+/-- **Hash-and-MAC is unforgeable against strict PPT forgers**, if the short-message MAC is
+unforgeable against strict PPT forgers and the hash is collision resistant against strict PPT
+finders. The hypotheses on the MAC and the hash are that their algorithms are efficient. -/
+theorem secureAgainst_unforgeableAdvantage [Finite Op'] [∀ n, DecidableEq (M n)]
+    [∀ n, DecidableEq (D n)]
+    (hc : BoundedCodec.IsUniform encUnary operation c encM)
+    (hd : BoundedCodec.IsUniform encUnary operation' d encD)
+    (hcT : ∀ n m, (c n).encodeReply m = encT n) (hdT : ∀ n m, (d n).encodeReply m = encT n)
+    {mac : ∀ n, MacAlg ProbComp (D n) (K n) (T n)} {H : ∀ n, KeyedHashFamily (Kh n) (M n) (D n)}
+    (hmacKeygen : IsPPTOn encUnary encBits fun n => encK n <$> (mac n).keygen)
+    (htag : IsPPTOn (encSigma (encSigma encUnary encK) fun y => encD y.1) encBits fun z =>
+      encT z.1.1 <$> (mac z.1.1).tag z.1.2 z.2)
+    (hhashKeygen : IsPPTOn encUnary encBits fun n => encKh n <$> (H n).keygen)
+    (hhash : DComputableInPolyTime
+      (fun y : Σ y : Σ n, Kh n, M y.1 => (H y.1.1).hash y.1.2 y.2)
+      (encSigma (encSigma encUnary encKh) fun y => encM y.1) fun y => encD y.1.1)
+    (hmac : SecurityGame.secureAgainst
+      ⟨fun (A : ∀ n, (mac n).UnforgeableAdversary) n =>
+        MacAlg.unforgeableAdvantage ProbCompRuntime.probComp (A n)⟩
+      fun A => IsOraclePPTAlong (fun n => oracleLens (d n)) encUnary
+        (fun n => encProd (encD n) (encT n)) fun n => (A n).main)
+    (hcr : SecurityGame.secureAgainst
+      ⟨fun (A : ∀ n, KeyedCRAdversary (Kh n) (M n)) n => keyedCRAdvantage (H n) (A n)⟩
+      fun A => IsPPTOn (encSigma encUnary encKh) encBits fun y =>
+        encProd (encM y.1) (encM y.1) <$> A y.1 y.2) :
+    SecurityGame.secureAgainst
+      ⟨fun (A : ∀ n, (scheme (mac n) (H n)).UnforgeableAdversary) n =>
+        MacAlg.unforgeableAdvantage ProbCompRuntime.probComp (A n)⟩
+      fun A => IsOraclePPTAlong (fun n => oracleLens (c n)) encUnary
+        (fun n => encProd (encM n) (encT n)) fun n => (A n).main := fun A hA =>
+  negligible_of_le (fun n => unforgeableAdvantage_le (mac n) (H n) (A n))
+    (negligible_add
+      (hmac (fun n => macReduction (mac n) (H n) (A n))
+        (isOraclePPTAlong_macReduction hc hd hcT hdT hA hhashKeygen hhash))
+      (hcr (fun n => crReduction (mac n) (H n) (A n))
+        (isPPTOn_crReduction hc hcT hA hmacKeygen htag hhash)))
+
+end Asymptotic
 
 end HashAndMac

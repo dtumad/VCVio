@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 
+public import VCVio.CryptoFoundations.Asymptotics.Security
 public import VCVio.Schemes.HashAndSign
 public import VCVioFrontier.OracleComp.OraclePPT
 
@@ -29,6 +30,9 @@ They must be uniform in `x` and write signatures alike.
 * `HashAndSign.isPPTOn_crReductionMain`: the collision finder is strict PPT in the input and the
   hash key, if the hash, the signing algorithm and the key generation of the signature scheme are
   efficient.
+* `HashAndSign.secureAgainst_unforgeableAdvantage`: the scheme is unforgeable against strict PPT
+  forgers, if the short-message scheme is and the hash is collision resistant against strict PPT
+  finders.
 -/
 
 public section
@@ -37,6 +41,8 @@ open PFunctor OracleSpec OracleComp CollisionResistance Turing.MultiTapeTM Cslib
 open VCVioFrontier
 
 namespace HashAndSign
+
+section Certificates
 
 variable {X Op Op' : Type} [DecidableEq Op] [DecidableEq Op'] {M D PK SK Kh S : X → Type}
   {input : X ↪ List Bool} {operation : Op ↪ List Bool} {operation' : Op' ↪ List Bool}
@@ -142,5 +148,61 @@ theorem isPPTOn_crReductionMain [∀ x, DecidableEq (M x)] [∀ x, DecidableEq (
           (main y.1 (k.1, y.2))) hfind).of_eq fun y => ?_)
   simp [crReductionMain, map_eq_bind_pure_comp,
     SignatureAlg.runWithSigningOracle_eq_runWithLoggedOracle, scheme]
+
+end Certificates
+
+section Asymptotic
+
+variable {Op Op' : Type} [DecidableEq Op] [DecidableEq Op'] {M D PK SK Kh S : ℕ → Type}
+  {operation : Op ↪ List Bool} {operation' : Op' ↪ List Bool}
+  {encM : ∀ n, M n ↪ List Bool} {encD : ∀ n, D n ↪ List Bool} {encPK : ∀ n, PK n ↪ List Bool}
+  {encSK : ∀ n, SK n ↪ List Bool} {encKh : ∀ n, Kh n ↪ List Bool} {encS : ∀ n, S n ↪ List Bool}
+  {c : ∀ n, BoundedCodec Op (M n) fun _ => S n} {d : ∀ n, BoundedCodec Op' (D n) fun _ => S n}
+
+/-- **Hash-and-Sign is unforgeable against strict PPT forgers**, if the short-message scheme is
+unforgeable against strict PPT forgers and the hash is collision resistant against strict PPT
+finders. The hypotheses on the signature scheme and the hash are that their algorithms are
+efficient. -/
+theorem secureAgainst_unforgeableAdvantage [Finite Op'] [∀ n, DecidableEq (M n)]
+    [∀ n, DecidableEq (D n)]
+    (hc : BoundedCodec.IsUniform encUnary operation c encM)
+    (hd : BoundedCodec.IsUniform encUnary operation' d encD)
+    (hcS : ∀ n m, (c n).encodeReply m = encS n) (hdS : ∀ n m, (d n).encodeReply m = encS n)
+    {sig : ∀ n, SignatureAlg ProbComp (D n) (PK n) (SK n) (S n)}
+    {H : ∀ n, KeyedHashFamily (Kh n) (M n) (D n)}
+    (hsigKeygen : IsPPTOn encUnary encBits fun n =>
+      encProd (encPK n) (encSK n) <$> (sig n).keygen)
+    (hsign : IsPPTOn (encSigma (encSigma encUnary fun n => encProd (encPK n) (encSK n))
+      fun y => encD y.1) encBits fun z =>
+        encS z.1.1 <$> (sig z.1.1).sign z.1.2.1 z.1.2.2 z.2)
+    (hhashKeygen : IsPPTOn encUnary encBits fun n => encKh n <$> (H n).keygen)
+    (hhash : DComputableInPolyTime
+      (fun y : Σ y : Σ n, Kh n, M y.1 => (H y.1.1).hash y.1.2 y.2)
+      (encSigma (encSigma encUnary encKh) fun y => encM y.1) fun y => encD y.1.1)
+    (hsig : SecurityGame.secureAgainst
+      ⟨fun (A : ∀ n, (sig n).UnforgeableAdversary) n =>
+        SignatureAlg.unforgeableAdvantage ProbCompRuntime.probComp (A n)⟩
+      fun A => IsOraclePPTAlong (X := Σ n, PK n) (fun y => oracleLens (d y.1))
+        (encSigma encUnary encPK) (fun y => encProd (encD y.1) (encS y.1))
+        fun y => (A y.1).main y.2)
+    (hcr : SecurityGame.secureAgainst
+      ⟨fun (A : ∀ n, KeyedCRAdversary (Kh n) (M n)) n => keyedCRAdvantage (H n) (A n)⟩
+      fun A => IsPPTOn (encSigma encUnary encKh) encBits fun y =>
+        encProd (encM y.1) (encM y.1) <$> A y.1 y.2) :
+    SecurityGame.secureAgainst
+      ⟨fun (A : ∀ n, (scheme (sig n) (H n)).UnforgeableAdversary) n =>
+        SignatureAlg.unforgeableAdvantage ProbCompRuntime.probComp (A n)⟩
+      fun A => IsOraclePPTAlong (X := Σ n, PK n × Kh n) (fun y => oracleLens (c y.1))
+        (encSigma encUnary fun n => encProd (encPK n) (encKh n))
+        (fun y => encProd (encM y.1) (encS y.1)) fun y => (A y.1).main y.2 := fun A hA =>
+  negligible_of_le (fun n => unforgeableAdvantage_le (sig n) (H n) (A n))
+    (negligible_add
+      (hsig (fun n => sigReduction (sig n) (H n) (A n))
+        (isOraclePPTAlong_reductionMain hc hd hcS hdS (main := fun n => (A n).main) hA
+          hhashKeygen hhash))
+      (hcr (fun n => crReduction (sig n) (H n) (A n))
+        (isPPTOn_crReductionMain hc hcS (main := fun n => (A n).main) hA hsigKeygen hsign hhash)))
+
+end Asymptotic
 
 end HashAndSign

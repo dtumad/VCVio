@@ -98,14 +98,25 @@ theorem macReduction_isPPT : IsOraclePPTAlong (fun n => oracleLens (bitStrings n
     (fun _ _ => rfl) (fun _ _ => rfl) forger_isPPT ComputableInPolyTime.id'.uniformBitString
     hash_polyTime
 
+/-- The tagging algorithm is strict PPT in the key and the message. -/
+theorem tag_isPPT : IsPPTOn (encSigma (encSigma encUnary encBitString) fun y => encBitString y.1)
+    encBits fun z => encBitString z.1.1 <$> (mac z.1.1).tag z.1.2 z.2 :=
+  (mask_polyTime ((ComputableInPolyTime.sigmaFst _ _).comp (.sigmaFst _ _))
+    ((DComputableInPolyTime.snd (encB := encBitString)).comp (.sigmaFst _ _))
+    (DComputableInPolyTime.snd (encB := fun y : Σ n, BitString n => encBitString y.1))).isPPTOn
+
 /-- The reduction to the collision resistance of the hash is strict PPT in `n`. -/
 theorem crReduction_isPPT : IsPPTOn (encSigma encUnary encBitString) encBits fun y =>
     encProd (encBitString (2 * y.1)) (encBitString (2 * y.1)) <$>
       HashAndMac.crReduction (mac y.1) (hash y.1) (forger y.1) y.2 := by
-  refine HashAndMac.isPPTOn_crReduction message_isUniform (fun _ _ => rfl) forger_isPPT
-    (encK := encBitString) ComputableInPolyTime.id'.uniformBitString ?_ hash_polyTime
-  exact (mask_polyTime ((ComputableInPolyTime.sigmaFst _ _).comp (.sigmaFst _ _))
-    ((DComputableInPolyTime.snd (encB := encBitString)).comp (.sigmaFst _ _))
-    (DComputableInPolyTime.snd (encB := fun y : Σ n, BitString n => encBitString y.1))).isPPTOn
+  exact HashAndMac.isPPTOn_crReduction message_isUniform (fun _ _ => rfl) forger_isPPT
+    (encK := encBitString) ComputableInPolyTime.id'.uniformBitString tag_isPPT hash_polyTime
+
+/-- The scheme is unforgeable against strict PPT forgers if the MAC is and the hash is collision
+resistant against strict PPT finders. The efficiency hypotheses are discharged. -/
+example := HashAndMac.secureAgainst_unforgeableAdvantage (mac := mac) (H := hash)
+  message_isUniform digest_isUniform (fun _ _ => rfl) (fun _ _ => rfl)
+  (encK := encBitString) (encKh := encBitString) ComputableInPolyTime.id'.uniformBitString
+  tag_isPPT ComputableInPolyTime.id'.uniformBitString hash_polyTime
 
 end VCVioFrontierTest.HashAndMac
