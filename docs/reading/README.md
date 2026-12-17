@@ -27,6 +27,7 @@ section or the pinned source tree.
 
 | Document | Status | Question it answers |
 |---|---|---|
+| [Unary verification and simplification](pvcgen-integration.md) | Fork experiment, 2026-12-16 | When do core specifications and ordinary simplification suffice, and how much does the PolyFun frontend cost? |
 | [`pvcgen-437.md`](pvcgen-437.md) | Lean 4.37 experiment | Which probability goals can core step directly, and when does a support proof or a bound avoid evaluating a program? |
 | [`upstream-alignment.md`](upstream-alignment.md) | Living ledger, re-run at each pin bump | Which of VCVio's general-purpose machinery and tooling does Lean core, Mathlib, Batteries, cslib, or PolyFun already own, and what is the verdict (adopt / keep / upstream / track) for each, with the evidence? Includes a broad reading of the adjacent Mathlib areas and the idioms they suggest. |
 | [`internal-duplication.md`](internal-duplication.md) | Living record | Where does VCVio say the same thing twice *inside* the repository (cost layers, invariant predicates, the two Merkle engines, `OracleSpec` operations versus PolyFun's), which spelling is canonical, and what blocks folding the rest? |
