@@ -11,7 +11,7 @@ public import VCVio.ProgramLogic.Tactics
 /-!
 # Support goals and shared continuations
 
-The generic demonic interpretation generates a condition for each opaque output.
+The generic necessary reading generates a condition for each opaque output.
 The proof can use the support hypothesis directly or finish with `grind`. These examples
 also cover finite support, support embedded in an event, and programs for which `simp`
 can use an equation before decomposition.

@@ -144,7 +144,7 @@ into a support claim. For a proof about each possible answer, open
 weights of different outcomes matter.
 
 The full tactic import also provides PolyFun's `pvcgen`. It forwards native triples
-and weakest preconditions to core, uses `wp_goal` on event bounds and selects demonic
+and weakest preconditions to core, uses `wp_goal` on event bounds and selects universal support
 specifications with shared continuations for universal support statements. The tactic leaves
 the generated conditions. Try `pvcgen?` to display the script, including any bridge.
 Use `pvcgen [h]` for a local specification, `pvcgen invariants · I` for a loop or
