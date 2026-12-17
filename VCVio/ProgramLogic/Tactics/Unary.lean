@@ -17,8 +17,8 @@ This file defines the tactics for unary program-logic goals, which are about one
 computation `oa`: quantitative triples `⦃pre⦄ oa ⦃post⦄`, bounds `pre ≤ wp oa post`, and
 probability goals such as `Pr{let x ← oa}[p x] = 1`, `r ≤ Pr{let x ← oa}[p x]` and
 `Pr{…}[…] = Pr{…}[…]`. `vcstep` takes one step on the main goal. `pvcgen`
-(`VCVio.ProgramLogic.Tactics.Unary.Pvcgen`) closes a goal through core `vcgen` or the exact `wp`
-equations.
+(`VCVio.ProgramLogic.Tactics.Unary.Pvcgen`) bridges event bounds to triples and calls
+core `vcgen`. Use `simp only [wp_eval]` on equalities of expectations.
 
 ## Tactics
 
@@ -104,7 +104,7 @@ def runCoreStep (name : String) (thm? : Option Term) (inv? : Option Term) : Tact
       let hint :=
         if hasProbGoal target then
           m!"\nOn this probability goal, `by_hoare` writes events as expectations and \
-            `pvcgen` evaluates them."
+            `simp only [wp_eval]` evaluates them."
         else
           m!"\nPass a specification with `vcstep with thm`, or tag one with `@[spec]`."
       throwError "{name}: {e.toMessageData}{hint}"

@@ -20,35 +20,11 @@ ProbComp) ch` from an initial state drawn by `init`, and the output is kept:
 an honest run that always accepts does so with probability one, a run that always rejects has no
 mass, challenges are answered by the challenge sampler, and a bound for every challenge bounds the
 average over a uniform one.
-
-| | `pvcgen` alone | with a hint | gap |
-|---|---|---|---|
-| Interactive protocols | 6 | 0 | 8 |
-
-A single challenge query closes, since the sum of handlers routes a query by its summand, and so
-does a bound after an opaque prefix whose continuations are bounded by a hypothesis. A program
-lifted into one summand runs as under that summand's handler: `pvcgen` rewrites with
-`QueryImpl.simulateQ_add_liftM_left` and `QueryImpl.simulateQ_add_liftM_right` from its rule set
-`pvcgen_simp`, after the default simp set has written `liftComp` as `liftM`. These equations are
-not `@[simp]`, since as global rules they change the normal form other proofs rely on. The goals
-`pvcgen` leaves state membership in a support as `MonadAttach.CanReturn`, in the hypotheses too.
-The gaps have three causes.
-
-* **Events of an `OptionT` run decided by its support.** An event of `OptionT.mk mx` has
-  probability one, zero or more than zero exactly when a condition on the support of `mx` holds
-  (`OptionT.prEvent_mk_eq_one_iff`, `OptionT.prEvent_mk_eq_zero_iff`,
-  `OptionT.prEvent_mk_pos_iff`), and a stateful simulation only shrinks the support
-  (`support_simulateQ_run'_subset`). `pvcgen` uses none of these: it writes the event as an
-  expectation and stops.
-* **The support of an `OptionT` bind.** `pvcgen` unfolds `(ob >>= oc).run` to
-  `Option.elimM ob.run (pure none) fun b => (oc b).run` and does not split membership in its
-  support on the first stage.
-* **A bound after a uniform draw.** `pvcgen` writes the draw as an average
-  `(∑' a, _) / Nat.card α` before it uses the bound in context, the step that the `Calculation`
-  tier also misses (`prEvent_bind_le_of_forall_le`).
 -/
 
 public section
+
+set_option experimental.vcgen true
 
 open OracleSpec OracleComp OracleComp.ProgramLogic ENNReal
 open scoped OracleComp.ProgramLogic
@@ -83,7 +59,8 @@ example {ι ιc σ α : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} 
     (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run p h).ge
 
 /- gap(pvcgen, 2026-12-07): a two-stage protocol is complete when each stage is, as for a sequential
-composition. Missing: as above, and the support of an `OptionT` bind (next example). -/
+composition. Missing: the same reduction through simulation. The next example proves the
+support claim for the bind. -/
 example {ι ιc σ α β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (init : ProbComp σ)
     (impl : QueryImpl oSpec (StateT σ ProbComp)) (ch : QueryImpl chSpec ProbComp)
     (ob : OptionT (OracleComp (oSpec + chSpec)) β)
@@ -96,30 +73,23 @@ example {ι ιc σ α β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ι
           (ob >>= oc).run).run s)}[p z] := by
   fail_if_success (pvcgen; done)
   have hs : ∀ o ∈ support (ob >>= oc).run, ∃ a, o = some a ∧ p a := by
-    intro o ho
-    simp only [OptionT.run_bind, Option.elimM, support_bind, Set.mem_iUnion] at ho
-    obtain ⟨o', ho', ho⟩ := ho
-    obtain ⟨b, rfl, hqb⟩ := hb o' ho'
-    exact hc b hqb o (by simpa using ho)
+    pvcgen +errorOnMissingSpec
+    all_goals grind
   rw [OptionT.prEvent_liftM_bind_mk]
   exact (OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support init
     (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) (ob >>= oc).run p hs).ge
 
-/- gap(pvcgen, 2026-12-07): the support condition of the previous example. Missing: splitting
-membership in the support of `Option.elimM ob.run (pure none) _`, which `pvcgen` unfolds the bind
-to, on the first stage. -/
+/- Split the first stage of the bind and resume on the successful branch. -/
 example {ι α β : Type} {spec : OracleSpec ι}
     (ob : OptionT (OracleComp spec) β) (oc : β → OptionT (OracleComp spec) α)
     (q : β → Prop) (p : α → Prop)
     (hb : ∀ o ∈ support ob.run, ∃ b, o = some b ∧ q b)
     (hc : ∀ b, q b → ∀ o ∈ support (oc b).run, ∃ a, o = some a ∧ p a) :
     ∀ o ∈ support (ob >>= oc).run, ∃ a, o = some a ∧ p a := by
-  fail_if_success (pvcgen; done)
-  intro o ho
-  simp only [OptionT.run_bind, Option.elimM, support_bind, Set.mem_iUnion] at ho
-  obtain ⟨o', ho', ho⟩ := ho
-  obtain ⟨b, rfl, hqb⟩ := hb o' ho'
-  exact hc b hqb o (by simpa using ho)
+  rw [MonadAttach.forall_support_iff_wp]
+  open scoped Std.WP MonadAttach.DemonicSpec MonadAttach.DemonicWP in
+    vcgen +jp
+  all_goals grind
 
 /-! ## Rejection and mass -/
 
@@ -132,7 +102,7 @@ example {ι ιc σ α : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} 
     Pr{let _ ← OptionT.mk ((fun x ↦ x.1) <$>
         (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run).run s)}[True] =
       0 := by
-  fail_if_success (pvcgen; done)
+  fail_if_success pvcgen
   exact OptionT.prEvent_mk_run'_eq_zero_of_forall_none s
     (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) oa.run h
 
@@ -160,7 +130,7 @@ example {ι ιc σ β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} 
     Pr{let z ← (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch)
         (liftM oa : OracleComp (oSpec + chSpec) β)).run s}[p z] =
       Pr{let z ← (simulateQ impl oa).run s}[p z] := by
-  pvcgen
+  simp [pvcgen_simp]
 
 /-- A program over the challenges runs under `ch`, and the state is unchanged. -/
 example {ι ιc σ β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s : σ)
@@ -169,7 +139,7 @@ example {ι ιc σ β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} 
     Pr{let z ← (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch)
         (liftM oc : OracleComp (oSpec + chSpec) β)).run s}[p z] =
       Pr{let c ← simulateQ ch oc}[p (c, s)] := by
-  pvcgen
+  simp [pvcgen_simp]
 
 /-- A single challenge query is answered by `ch`, and the state is unchanged. -/
 example {ι ιc σ : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s : σ)
@@ -178,7 +148,7 @@ example {ι ιc σ : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s 
     Pr{let z ← (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch)
         (query (spec := oSpec + chSpec) (Sum.inr t))).run s}[p z] =
       Pr{let u ← ch t}[p (u, s)] := by
-  pvcgen
+  simp
 
 /-- A round: a prover's computation over the shared oracle, then a challenge. -/
 example {ι ιc σ β γ : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s : σ)
@@ -189,7 +159,7 @@ example {ι ιc σ β γ : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ι
             let c ← (liftM (oc b) : OracleComp (oSpec + chSpec) γ)
             pure (b, c))).run s}[p z] =
       Pr{let z ← (simulateQ impl oa).run s; let c ← simulateQ ch (oc z.1)}[p ((z.1, c), z.2)] := by
-  pvcgen
+  simp [pvcgen_simp]
 
 /-- The first example with `liftComp` in place of `liftM`. -/
 example {ι ιc σ β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} (s : σ)
@@ -198,7 +168,7 @@ example {ι ιc σ β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ιc} 
     Pr{let z ← (simulateQ (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch)
         (liftComp oa (oSpec + chSpec))).run s}[p z] =
       Pr{let z ← (simulateQ impl oa).run s}[p z] := by
-  pvcgen
+  grind
 
 /-! ## Soundness and averages -/
 
@@ -207,22 +177,21 @@ example {ι α β : Type} {spec : OracleSpec ι} (H : QueryImpl spec ProbComp)
     (pre : OracleComp spec β) (k : β → OracleComp spec α) (ev : α → Prop) (ε : ℝ≥0∞)
     (h : ∀ b, Pr{let x ← simulateQ H (k b)}[ev x] ≤ ε) :
     Pr{let b ← simulateQ H pre; let x ← simulateQ H (k b)}[ev x] ≤ ε := by
-  pvcgen
+  rw [← map_bind]
+  exact prEvent_bind_le_of_forall_le _ _ _ h
 
-/- gap(pvcgen, 2026-12-07): a bound for every challenge bounds the event after a uniform challenge.
-`pvcgen` stops at `(∑' a, wp⟦f a⟧ _) / Nat.card α ≤ ε`. Missing: `prEvent_bind_le_of_forall_le`. -/
+/-- A bound for every challenge bounds the average over a uniform challenge. -/
 example {α β : Type} [SampleableType α] (f : α → ProbComp β) (q : β → Prop) (ε : ℝ≥0∞)
     (h : ∀ a, Pr{let x ← f a}[q x] ≤ ε) :
     Pr{let a ← $ᵗ α; let x ← f a}[q x] ≤ ε := by
-  fail_if_success (pvcgen; done)
-  refine le_trans (le_of_eq ?_) (prEvent_bind_le_of_forall_le ($ᵗ α) f q h)
-  simp [prEvent_bind_eq_tsum_prEvent]
+  rw [← map_bind]
+  exact prEvent_bind_le_of_forall_le _ _ _ h
 
 /- gap(pvcgen, 2026-12-07): an event of an `OptionT` program has positive probability exactly when
 some possible present value satisfies it. Missing: `OptionT.prEvent_mk_pos_iff`. -/
 example {α : Type} (mx : OptionT ProbComp α) (p : α → Prop) :
     0 < Pr{let x ← mx}[p x] ↔ ∃ x ∈ support mx, p x := by
-  fail_if_success (pvcgen; done)
+  fail_if_success pvcgen
   exact OptionT.prEvent_mk_pos_iff mx.run p
 
 end VCVioTest.ProgramLogic.NorthStar.Protocol

@@ -17,6 +17,8 @@ and `by_hoare` support in the unary tactic layer.
 
 @[expose] public section
 
+set_option experimental.vcgen true
+
 open ENNReal OracleSpec OracleComp
 open Lean.Order
 open OracleComp.ProgramLogic
@@ -36,17 +38,19 @@ variable [OracleSpec.AnswerMeasure spec]
 example {oa : OracleComp spec α} {p : α → Prop} [DecidablePred p]
     (h : ⦃ 1 ⦄ oa ⦃ fun x => 𝟙⟦p x⟧ ⦄) :
     Pr{let x ← oa}[p x] = 1 := by
-  pvcgen
+  pvcgen; simp [wp_norm, pvcgen_finish]
 
 example {oa : OracleComp spec α} {p : α → Prop} [DecidablePred p]
     (h : ⦃ 1 ⦄ oa ⦃ fun x => 𝟙⟦p x⟧ ⦄) :
     1 = Pr{let x ← oa}[p x] := by
-  pvcgen
+  symm
+  apply (triple_propInd_iff_prEvent_eq_one oa p).mp
+  simpa using h
 
 example {oa : OracleComp spec Bool}
     (h : ⦃ 1 ⦄ oa ⦃ fun y => if y = true then 1 else 0 ⦄) :
     Pr{let y ← oa}[y = true] = 1 := by
-  pvcgen
+  pvcgen <;> simp [wp_norm, pvcgen_finish]
 
 end ProbabilityLowering
 

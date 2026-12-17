@@ -13,10 +13,12 @@ public import VCVio.OracleComp.Constructions.Replicate.Basic
 # Unary Triple / VCGen Examples
 
 This file validates unary `Triple` stepping with `vcstep`, one step of core `vcgen` at a time,
-structural decomposition by core `vcgen`, and VCVio's exhaustive `pvcgen` driver.
+structural decomposition by core `vcgen`, and PolyFun's `pvcgen` and exact evaluation.
 -/
 
 @[expose] public section
+
+set_option experimental.vcgen true
 
 open ENNReal OracleSpec OracleComp
 open Lean.Order
@@ -60,26 +62,26 @@ example (oa : OracleComp spec α) (n : ℕ) (pre : ℝ≥0∞) (post : List α �
     (h :
       pre ≤ wp⟦oa⟧(fun x => wp⟦oa.replicate n⟧(fun xs => post (x :: xs)))) :
     ⦃ pre ⦄ oa.replicate (n + 1) ⦃ post ⦄ := by
-  pvcgen
+  simp_all [wp_eval, pvcgen_finish]
 
 example (x : α) (xs : List α) (f : α → OracleComp spec β)
     (pre : ℝ≥0∞) (post : List β → ℝ≥0∞)
     (h : pre ≤ wp⟦f x⟧(fun y => wp⟦xs.mapM f⟧(fun ys => post (y :: ys)))) :
     ⦃ pre ⦄ (x :: xs).mapM f ⦃ post ⦄ := by
-  pvcgen
+  simp_all [wp_eval, pvcgen_finish]
 
 example (x : α) (xs : List α) (f : β → α → OracleComp spec β)
     (init : β) (pre : ℝ≥0∞) (post : β → ℝ≥0∞)
     (h : pre ≤ wp⟦f init x⟧(fun s => wp⟦xs.foldlM f s⟧post)) :
     ⦃ pre ⦄ (x :: xs).foldlM f init ⦃ post ⦄ := by
-  pvcgen
+  simp_all [wp_eval, pvcgen_finish]
 
 /-! ## Exhaustive drivers
 
 Core `vcgen` decomposes binds, conditionals and matchers and applies the triples in the local
 context. `pvcgen` hands the same triples to core `vcgen`, lowers probability goals to triples
-first, and finds a `List.foldlM` invariant in the postcondition or the context. `pvcgen?` names
-the route that closed the goal. -/
+first, and accepts a `List.foldlM` invariant with `pvcgen inv I`. `pvcgen?` suggests
+the corresponding core script. -/
 
 example {oa : OracleComp spec α} {ob : α → OracleComp spec β}
     {cut : α → ℝ≥0∞} {post : β → ℝ≥0∞}
@@ -89,8 +91,7 @@ example {oa : OracleComp spec α} {ob : α → OracleComp spec β}
 
 /--
 info: Try this:
-
-  [apply] pvcgen triple
+  [apply] vcgen -errorOnMissingSpec
 -/
 #guard_msgs in
 example {oa : OracleComp spec α} {ob : α → OracleComp spec β}
@@ -157,17 +158,18 @@ example {f : α → OracleComp spec β} {g : OracleComp spec β}
 -- Constant postconditions are preserved without an invariant premise.
 example {oa : OracleComp spec α} {I : ℝ≥0∞} {n : ℕ} :
     ⦃ I ⦄ oa.replicate n ⦃ fun _ => I ⦄ := by
-  pvcgen
+  simp [wp_eval]
 
 example {σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ : σ}
     {I : σ → ℝ≥0∞}
     (hstep : ∀ s x, x ∈ l → ⦃ I s ⦄ f s x ⦃ I ⦄) :
     ⦃ I s₀ ⦄ l.foldlM f s₀ ⦃ I ⦄ := by
-  pvcgen
+  pvcgen inv (fun _ _ s => I s)
+  grind
 
 example {f : α → OracleComp spec β} {l : List α} {I : ℝ≥0∞} :
     ⦃ I ⦄ l.mapM f ⦃ fun _ => I ⦄ := by
-  pvcgen
+  simp [wp_eval]
 
 /-! ### `pvcgen using cut` and `pvcgen inv I` driver variants -/
 
@@ -181,7 +183,9 @@ example {oa : OracleComp spec α} {f : α → OracleComp spec β}
   vcstep using cut
   · exact hoa
   · intro x
-    pvcgen using cut2
+    pvcgen [hf, hg] using cut2
+    · exact (hf _).le_wp
+    · exact (hg _).le_wp
 
 example {σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ : σ}
     {I : σ → ℝ≥0∞} {pre : ℝ≥0∞} {post : σ → ℝ≥0∞}
@@ -189,3 +193,4 @@ example {σ : Type} {f : σ → α → OracleComp spec σ} {l : List α} {s₀ :
     (hstep : ∀ s x, x ∈ l → ⦃ I s ⦄ f s x ⦃ I ⦄) :
     ⦃ pre ⦄ l.foldlM f s₀ ⦃ post ⦄ := by
   pvcgen inv (fun _ _ s => I s)
+  all_goals simp_all [wp_norm]

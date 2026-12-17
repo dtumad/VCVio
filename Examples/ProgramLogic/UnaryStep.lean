@@ -27,6 +27,8 @@ core `vcgen` has no rule for.
 
 @[expose] public section
 
+set_option experimental.vcgen true
+
 open scoped Std.WP OracleComp.Lower WriterT.MonoidWP
 
 open ENNReal OracleSpec OracleComp
@@ -81,7 +83,7 @@ example (oa : OracleComp spec α) (post : Nat × α → Nat → ℝ≥0∞) :
         let a ← (MonadLift.monadLift oa : StateT Nat (OracleComp spec) α)
         pure (s, a))
     ⦃post⦄ := by
-  pvcgen
+  pvcgen; simp [wp_norm, pvcgen_finish]
 
 example (s' : Nat) (oa : OracleComp spec α) (post : α → Nat → ℝ≥0∞) :
     ⦃fun _ => wp⟦oa⟧ (fun a => post a s')⦄
@@ -104,7 +106,7 @@ example (f : Nat → α × Nat) (post : α → Nat → ℝ≥0∞) :
 example (oa : OracleComp spec α) (post : α → ℝ≥0∞) (nonePost : Unit → ℝ≥0∞) :
     ⦃wp⟦oa⟧ post⦄ (MonadLift.monadLift oa : OptionT (OracleComp spec) α)
       ⦃post; estack⟨nonePost⟩⦄ := by
-  pvcgen
+  pvcgen; grind
 
 example (oa : OracleComp spec α) (post : α → ℝ≥0∞) (nonePost : Unit → ℝ≥0∞) :
     ⦃wp⟦oa⟧ post⦄
@@ -112,7 +114,7 @@ example (oa : OracleComp spec α) (post : α → ℝ≥0∞) (nonePost : Unit �
         let a ← (MonadLift.monadLift oa : OptionT (OracleComp spec) α)
         pure a)
       ⦃post; estack⟨nonePost⟩⦄ := by
-  pvcgen
+  pvcgen; grind
 
 example (post : α → ℝ≥0∞) (nonePost : Unit → ℝ≥0∞) :
     ⦃nonePost ()⦄ (failure : OptionT (OracleComp spec) α) ⦃post; estack⟨nonePost⟩⦄ := by
@@ -123,7 +125,7 @@ example (post : α → ℝ≥0∞) (nonePost : Unit → ℝ≥0∞) :
 example (oa : OracleComp spec α) (post : α → ℝ≥0∞) (errPost : String → ℝ≥0∞) :
     ⦃wp⟦oa⟧ post⦄ (MonadLift.monadLift oa : ExceptT String (OracleComp spec) α)
       ⦃post; estack⟨errPost⟩⦄ := by
-  pvcgen
+  pvcgen; grind
 
 example (oa : OracleComp spec α) (post : α → ℝ≥0∞) (errPost : String → ℝ≥0∞) :
     ⦃wp⟦oa⟧ post⦄
@@ -131,7 +133,7 @@ example (oa : OracleComp spec α) (post : α → ℝ≥0∞) (errPost : String �
         let a ← (MonadLift.monadLift oa : ExceptT String (OracleComp spec) α)
         pure a)
       ⦃post; estack⟨errPost⟩⦄ := by
-  pvcgen
+  pvcgen; grind
 
 example (err : String) (post : α → ℝ≥0∞) (errPost : String → ℝ≥0∞) :
     ⦃errPost err⦄ (throw err : ExceptT String (OracleComp spec) α) ⦃post; estack⟨errPost⟩⦄ := by
@@ -152,7 +154,7 @@ example (oa : OracleComp spec α) (post : String × α → String → ℝ≥0∞
         let a ← (MonadLift.monadLift oa : ReaderT String (OracleComp spec) α)
         pure (r, a))
     ⦃post⦄ := by
-  pvcgen
+  simp [wp_eval]
 
 /-! ## Mixed transformer stack steps -/
 
@@ -165,7 +167,7 @@ example (oa : OracleComp spec α) (post : Nat × α → Nat → ℝ≥0∞) (non
           StateT Nat (OptionT (OracleComp spec)) α)
         pure (s, a))
       ⦃post; estack⟨nonePost⟩⦄ := by
-  pvcgen
+  pvcgen; simp [wp_norm, pvcgen_finish]
 
 /-! ## `WriterT (OracleComp spec)` transformer steps -/
 
@@ -189,7 +191,7 @@ example (oa : OracleComp spec α) (out : Multiplicative Nat)
         let a ← (MonadLift.monadLift oa : WriterT (Multiplicative Nat) (OracleComp spec) α)
         pure (PUnit.unit, a))
     ⦃post⦄ := by
-  pvcgen
+  simp [wp_eval]
 
 example (oa : OracleComp spec α) (out : Multiplicative Nat)
     (post : Nat × α → Nat → Multiplicative Nat → ℝ≥0∞) :
@@ -209,7 +211,7 @@ example (oa : OracleComp spec α) (out : Multiplicative Nat)
           StateT Nat (WriterT (Multiplicative Nat) (OracleComp spec)) (Nat × α))) :
         StateT Nat (WriterT (Multiplicative Nat) (OracleComp spec)) (Nat × α))
     ⦃post⦄ := by
-  pvcgen
+  pvcgen; simp [wp_norm, pvcgen_finish]
 
 example (oa : OracleComp spec α) (out : Multiplicative Nat)
     (post : String × α → String → Multiplicative Nat → ℝ≥0∞) :
@@ -227,7 +229,7 @@ example (oa : OracleComp spec α) (out : Multiplicative Nat)
           ReaderT String (WriterT (Multiplicative Nat) (OracleComp spec)) (String × α))) :
         ReaderT String (WriterT (Multiplicative Nat) (OracleComp spec)) (String × α))
     ⦃post⦄ := by
-  pvcgen
+  pvcgen; simp [wp_norm, pvcgen_finish]
 
 /-! ## Oracle computations as bounds
 

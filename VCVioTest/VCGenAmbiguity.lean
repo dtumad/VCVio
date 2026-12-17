@@ -8,18 +8,15 @@ module
 public import VCVio
 
 /-!
-# `vcgen` and `pvcgen` name canary
+# Separate syntax for core and PolyFun verification tactics
 
-Core Lean ships a tactic spelled `vcgen` (`Std.WP.Tactic`), and VCVio's program logic ships its
-unary tactic as `pvcgen` (`VCVio.ProgramLogic.Tactics.Unary.Pvcgen`). Both are in scope in any file
-that imports the root `VCVio` module. This file pins that a bare `vcgen` is core's tactic: it
-parses to core's syntax kind alone, without a `choice` node, it reports core's error on a
-probability goal that only `pvcgen` lowers, and it steps a `StateT` program with core's `@[spec]`
-rules. `pvcgen` closes the probability goal and a transformer
-program whose precondition is the expectation of an opaque oracle computation.
+Check that each name parses on its own, that an event needs a bridge before core can step
+it and that transformer programs can use the same specifications through either import.
 -/
 
 public section
+
+set_option experimental.vcgen true
 
 open ENNReal OracleSpec OracleComp
 open Lean.Order
@@ -46,7 +43,8 @@ example : Pr{let b ← $ᵗ Bool}[(b || true) = true] = 1 := by
   vcgen
 
 example : Pr{let b ← $ᵗ Bool}[(b || true) = true] = 1 := by
-  pvcgen
+  simp only [pvcgen_structure, pvcgen_uniform]
+  simp [wp_eval, pvcgen_finish]
 
 variable {ι : Type u} {spec : OracleSpec ι} {α : Type}
   [OracleSpec.AnswerMeasure spec]
@@ -59,7 +57,7 @@ example (oa : OracleComp spec α) (post : Nat × α → Nat → ℝ≥0∞) :
         let a ← (MonadLift.monadLift oa : StateT Nat (OracleComp spec) α)
         pure (s, a))
     ⦃post⦄ := by
-  pvcgen
+  pvcgen; simp [wp_norm, pvcgen_finish]
 
 example (s' : Nat) (oa : OracleComp spec α) (post : α → Nat → ℝ≥0∞) :
     ⦃fun _ => wp⟦oa⟧ (fun a => post a s')⦄

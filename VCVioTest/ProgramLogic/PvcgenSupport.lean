@@ -9,27 +9,17 @@ module
 public import VCVio.ProgramLogic.Tactics
 
 /-!
-# Support goals in `pvcgen`
+# Support goals and shared continuations
 
-A goal `∀ x ∈ support oa, p x` is the weakest precondition of `oa` for `p` in the necessary
-reading (`OracleComp.Necessary.wp_iff_forall_support`), and so are `∀ x, CanReturn oa x → p x`,
-`AllOutputs p oa` and `support oa ⊆ s`, by definition. `pvcgen` hands it to core `vcgen` under
-that reading, and gives every program that `vcgen` has no rule for its support, as passing
-`OracleComp.Necessary.Spec.ofSupport` for it would. The result of an `OptionT` or `ExceptT`
-program is split by its constructors. The finish, and then `grind`, close what verification
-conditions they can. When some remain, `pvcgen` tries none of its other routes, only the finishing
-`simp` on the goal as stated, and otherwise leaves them, with the bound variables of the program
-named as in the program and each support hypothesis introduced inaccessibly. A route named
-explicitly still runs on a support goal.
-
-The first examples use an opaque program with a lemma about its outputs. The second section
-steps queries, draws and conditionals, proves the code after a conditional once, and splits a
-conditional left in a condition. The third follows the shapes of honest-execution proofs: an
-opaque challenge or prover step, a verifier that may reject, and an output relation. The last is a
-protocol run that `simp` evaluates only as the goal states it.
+The generic necessary reading generates a condition for each opaque output.
+The proof can use the support hypothesis directly or finish with `grind`. These examples
+also cover finite support, support embedded in an event, and programs for which `simp`
+can use an equation before decomposition.
 -/
 
 public section
+
+set_option experimental.vcgen true
 
 open OracleSpec OracleComp OracleComp.ProgramLogic
 
@@ -45,22 +35,23 @@ theorem small_lt (n : ℕ) (hn : n ∈ support small) : n < 10 := by
 example : ∀ x ∈ support (do let b ← $ᵗ Bool; let c ← $ᵗ Bool; pure (b, c)),
     x.1 = true ∨ x.1 = false := by
   pvcgen
+  grind
 
-/- A route named explicitly still runs on a support goal. -/
+/- The explicit support bridge has the same result. -/
 example : ∀ x ∈ support (do let b ← $ᵗ Bool; let c ← $ᵗ Bool; pure (b, c)),
     x.1 = true ∨ x.1 = false := by
-  pvcgen compute
+  pvcgen support; grind
 
-/- The opaque program gets its support, and the lemma about it closes the condition. The routes
-that read the goal as a program for `simp` do not close it. -/
+/- Use the support hypothesis about the opaque result. -/
 example : ∀ x ∈ support (do let n ← small; let b ← $ᵗ Bool; pure (n, b)), x.1 < 10 := by
-  fail_if_success pvcgen programs [small_lt]
-  fail_if_success pvcgen compute [small_lt]
   fail_if_success (pvcgen; done)
-  pvcgen [small_lt]
+  pvcgen
+  exact small_lt _ (by assumption)
 
 example : ∀ x ∈ finSupport (do let n ← small; let b ← $ᵗ Bool; pure (n, b)), x.1 < 10 := by
-  pvcgen [small_lt]
+  simp only [mem_finSupport_iff_mem_support]
+  pvcgen
+  exact small_lt _ (by assumption)
 
 /- Without the lemma, `pvcgen` leaves the condition about the opaque program's output, under the
 name `n` that the program binds it with, and with its support hypothesis inaccessible. -/
@@ -70,17 +61,20 @@ example : ∀ x ∈ support (do let n ← small; let b ← $ᵗ Bool; pure (n, b
   exact small_lt n hn
 
 /- The same goal stated with `CanReturn`, with PolyFun's `AllOutputs` and as an inclusion of the
-support: each is the necessary `wp` by definition, and the `support` route closes it. -/
+support. Each form produces the same condition on the opaque output. -/
 example : ∀ x, MonadAttach.CanReturn (do let n ← small; let b ← $ᵗ Bool; pure (n, b)) x →
     x.1 < 10 := by
-  pvcgen support [small_lt]
+  pvcgen
+  exact small_lt _ (by assumption)
 
 example : MonadAttach.AllOutputs (fun x : ℕ × Bool => x.1 < 10)
     (do let n ← small; let b ← $ᵗ Bool; pure (n, b)) := by
-  pvcgen support [small_lt]
+  pvcgen
+  exact small_lt _ (by assumption)
 
 example : support (do let n ← small; let b ← $ᵗ Bool; pure (n, b)) ⊆ {x | x.1 < 10} := by
-  pvcgen support [small_lt]
+  pvcgen
+  exact small_lt _ (by assumption)
 
 /- Without the lemma, `pvcgen` leaves the conditions, named as in the program. -/
 example : ∀ x ∈ support (do let n ← small; let m ← small; pure (n, m)), x.1 < 10 ∧ x.2 < 10 := by
@@ -88,20 +82,18 @@ example : ∀ x ∈ support (do let n ← small; let m ← small; pure (n, m)), 
   all_goals rename_i hn hm
   exacts [small_lt n hn, small_lt m hm]
 
+
 /-- info: Try this:
-
-  [apply] pvcgen support [small_lt] -/
-#guard_msgs in
+  [apply] (
+    rw [MonadAttach.forall_support_iff_wp]
+    open scoped Std.WP MonadAttach.DemonicSpec MonadAttach.DemonicWP in
+      vcgen +jp -errorOnMissingSpec) -/
+#guard_msgs (whitespace := lax) in
 example : ∀ x ∈ support (do let n ← small; let b ← $ᵗ Bool; pure (n, b)), x.1 < 10 := by
-  pvcgen? [small_lt]
+  pvcgen?
+  exact small_lt _ (by assumption)
 
-/-! ## Queries, draws and conditionals
-
-Core `vcgen` steps queries of an arbitrary specification, `$[0..n]`, replicated draws and the
-conditionals of a program, and `pvcgen` closes the conditions, also for a support statement under
-a binder. A conditional inside a returned value, as in `pure (if b then n else 0)`, is not a
-conditional of the program: it stays in the condition, and the finish splits it. The last test
-fails without that split. -/
+/-! ## Queries, draws and shared continuations -/
 
 section Conditionals
 
@@ -118,25 +110,27 @@ theorem support_query_ite (t : spec.Domain) (f : spec.Range t → Bool) :
         pure (f u || f v)
       else pure true : OracleComp spec Bool), r = true := by
   pvcgen
+  grind
 
 theorem support_uniformFin_ite (n : ℕ) :
     ∀ r ∈ support (do
       let i ← $[0..n]
       let b ← $ᵗ Bool
       if b then pure i.val else pure 0 : ProbComp ℕ), r ≤ n := by
-  pvcgen
+  pvcgen <;> grind
 
 theorem support_replicate : ∀ xs ∈ support (do
       let b ← $ᵗ Bool
       let xs ← ($ᵗ Bool).replicate 3
       pure (b :: xs) : ProbComp (List Bool)), xs.length = 4 := by
   pvcgen
+  grind
 
-/-- `pvcgen` introduces `k` and then hands the support statement to core. -/
+/-- A support statement under a binder. -/
 theorem support_under_binder : ∀ k : ℕ, ∀ r ∈ support (do
       let b ← $ᵗ Bool
       pure (if b then k else k) : ProbComp ℕ), r = k := by
-  pvcgen
+  simp
 
 /-- The opaque program gets its support, and the condition left for the returned value is split on
 the coin. -/
@@ -146,6 +140,7 @@ theorem support_pure_ite (oa : ProbComp ℕ) (h : ∀ n ∈ support oa, n < 5) :
       let b ← $ᵗ Bool
       pure (if b then n else 0)), r < 5 := by
   pvcgen
+  grind
 
 /- The code after a conditional is proved once, from the disjunction of the branches. With twelve
 conditionals in sequence, a condition for every path would be `2 ^ 12` conditions, which exceed the
@@ -168,6 +163,38 @@ example (c : ℕ → Bool) (x : ℕ) :
       if c 11 then s := s + 12
       return s : ProbComp ℕ), x ≤ r := by
   pvcgen
+  grind
+
+/- The probability-one form has the same shared continuation. -/
+example (c : ℕ → Bool) (x : ℕ) :
+    Pr{let r ← (do
+      let mut s := x
+      if c 0 then s := s + 1
+      if c 1 then s := s + 2
+      if c 2 then s := s + 3
+      if c 3 then s := s + 4
+      if c 4 then s := s + 5
+      if c 5 then s := s + 6
+      if c 6 then s := s + 7
+      if c 7 then s := s + 8
+      if c 8 then s := s + 9
+      if c 9 then s := s + 10
+      if c 10 then s := s + 11
+      if c 11 then s := s + 12
+      return s : ProbComp ℕ)}[x ≤ r] = 1 := by
+  refine (OracleComp.prEvent_eq_one_iff _ _).mpr ?_
+  pvcgen
+  grind
+
+/- A quantitative hypothesis can finish the original event if the support proof stops. -/
+example (c : Bool) (oa : ℕ → ProbComp ℕ) (p : ℕ → Prop)
+    (h : ∀ s, Pr{let r ← oa s}[p r] = 1) :
+    Pr{let r ← (do
+      let mut s := 0
+      if c then s := 1
+      oa s : ProbComp ℕ)}[p r] = 1 := by
+  fail_if_success pvcgen support
+  grind
 
 end Conditionals
 
@@ -183,7 +210,7 @@ example (getChallenge : ProbComp Chal) (check : Bool) (out : Chal → Stmt) (hg 
     ∀ x ∈ support (do
       let a ← getChallenge
       if check then pure (some (out a)) else pure none), ∃ a, x = some (out a) := by
-  pvcgen
+  pvcgen <;> grind
 
 /- An opaque prover run whose output statement is determined by its transcript. `simp_all` leaves
 the condition about the run's output, and `grind` closes it with the hypothesis about the run. -/
@@ -191,19 +218,19 @@ example (proverRun : ProbComp (Tr × Stmt)) (mapStmt : Tr → Stmt)
     (hout : ∀ pr ∈ support proverRun, pr.2 = mapStmt pr.1) :
     ∀ x ∈ support (do let pr ← proverRun; pure (some (pr.1, pr.2))),
       ∃ tr, x = some (tr, mapStmt tr) := by
-  pvcgen
+  grind
 
 /- A verifier wrapped in `OptionT`, given its support explicitly as a specification of its run,
 and split into acceptance and rejection when it is not. -/
 example (prove : ProbComp Msg) (verify : Msg → OptionT ProbComp Stmt) (honest : Msg → Stmt)
     (hverify : ∀ m, verify m = pure (honest m)) :
     ∀ x ∈ support (do let m ← prove; (verify m).run), ∃ m, x = some (honest m) := by
-  pvcgen [OracleComp.Necessary.Spec.ofSupport (verify _).run]
+  grind
 
 example (prove : ProbComp Msg) (verify : Msg → OptionT ProbComp Stmt) (honest : Msg → Stmt)
     (hverify : ∀ m, verify m = pure (honest m)) :
     ∀ x ∈ support (do let m ← prove; (verify m).run), ∃ m, x = some (honest m) := by
-  pvcgen
+  grind
 
 /- An opaque prover, a uniform challenge and an opaque verifier, with an output relation that
 holds whenever the verifier accepts. Rejection is closed by `simp_all`, acceptance by `grind`. -/
@@ -215,13 +242,21 @@ example (prove : Stmt → Wit → ProbComp Msg) (verify : Stmt → Msg → Chal 
       let m ← prove s w
       let c ← $ᵗ Chal
       (verify s m c).run), ∀ s', x = some s' → rel s' := by
-  pvcgen
+  pvcgen <;> grind
 
 /- The same for an `ExceptT` verifier. -/
 example (prove : ProbComp Msg) (verify : Msg → ExceptT String ProbComp Stmt) (rel : Stmt → Prop)
     (hverify : ∀ m ∈ support prove, ∀ s, Except.ok s ∈ support (verify m).run → rel s) :
     ∀ x ∈ support (do let m ← prove; (verify m).run), ∀ s, x = .ok s → rel s := by
-  pvcgen
+  grind
+
+/- A successful first stage exposes another opaque transformer program. -/
+example (prove : ExceptT String ProbComp Msg) (verify : Msg → ExceptT String ProbComp Stmt)
+    (rel : Stmt → Prop)
+    (hp : ∀ o ∈ support prove.run, ∃ m, o = .ok m)
+    (hv : ∀ m, ∀ o ∈ support (verify m).run, ∃ s, o = .ok s ∧ rel s) :
+    ∀ o ∈ support (prove >>= verify).run, ∃ s, o = .ok s ∧ rel s := by
+  grind
 
 /- An `OptionT` run in the middle of the program. -/
 example (prove : ProbComp Msg) (verify : Msg → OptionT ProbComp Stmt) (f : Stmt → ℕ) :
@@ -229,21 +264,11 @@ example (prove : ProbComp Msg) (verify : Msg → OptionT ProbComp Stmt) (f : Stm
       let m ← prove
       let r ← (verify m).run
       pure (r.map f)), ∀ n, x = some n → ∃ s, f s = n := by
-  pvcgen
+  pvcgen <;> grind
 
 end Protocol
 
-/-! ## A run that `simp` evaluates as stated
-
-A protocol specification is often a reducible definition, and the lemma that evaluates a run of a
-one-message protocol asks for an instance on it, as `Prover.runToRound_one_of_prover_first` does
-in ArkLib. Core `vcgen` unfolds the definition before the `support` route replaces the run by its
-support. A simp lemma that normalizes the unfolded body, here `Matrix.cons_fin_one` in the role of
-ArkLib's `Fin.vcons_fin_zero`, then rewrites it first, the instance is no longer found, and the
-condition keeps the run. The finishing `simp`, on the goal as stated, evaluates the run, and
-`pvcgen?` suggests the `compute` route, whose finish begins with it, and which closes the goal as
-well. The test fails if `pvcgen` stops at the conditions of the `support` route; the control shows
-that the `support` route alone leaves the condition. -/
+/-! ## A run with a direct simplification rule -/
 
 section Run
 
@@ -283,25 +308,31 @@ attribute [local simp] Matrix.cons_fin_one
 theorem runRounds_proverMessage_support (msg : Bool) :
     ∀ x ∈ support (do let tr ← runRounds proverMessage msg; pure (tr, ())),
       x.1 0 = msg ∧ x.2 = () := by
-  fail_if_success pvcgen support
-  pvcgen
+  fail_if_success (pvcgen support; done)
+  simp
 
-/-- info: Try this:
-
-  [apply] pvcgen compute -/
-#guard_msgs in
 set_option maxHeartbeats 500 in
 -- The call has a simp rule. Stepping its bind first costs about 700 heartbeats instead of 230.
 theorem runRounds_proverMessage_support' (msg : Bool) :
     ∀ x ∈ support (do let tr ← runRounds proverMessage msg; pure (tr, ())),
       x.1 0 = msg ∧ x.2 = () := by
-  pvcgen?
+  simp
 
 theorem runRounds_proverMessage_support'' (msg : Bool) :
     ∀ x ∈ support (do let tr ← runRounds proverMessage msg; pure (tr, ())),
       x.1 0 = msg ∧ x.2 = () := by
-  pvcgen compute
+  simp
 
 end Run
 
 end VCVioTest.ProgramLogic.PvcgenSupport
+
+/-! ## The generic elaborator remains available through the VCVio import. -/
+
+set_option experimental.vcgen true in
+example {P : PFunctor.{0, 0}} (p : PFunctor.FreeM P Nat)
+    (h : ∀ n ∈ MonadAttach.support p, n ≤ 8) :
+    ∀ n ∈ MonadAttach.support (do let a ← p; pure (a + 1) : PFunctor.FreeM P Nat), n ≤ 9 := by
+  pvcgen
+  rename_i ha
+  exact Nat.succ_le_succ (h a ha)

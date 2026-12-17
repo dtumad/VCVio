@@ -253,8 +253,8 @@ interactive proof mode.
 
 For the tactic reference, proof-mode entry points, and workflow details, see
 [`docs/agents/program-logic.md`](docs/agents/program-logic.md). Unary specifications are
-core's `@[spec]` rules: `vcstep` is one step of core `vcgen`, and `pvcgen` routes goals to core
-`vcgen` and the exact `wp` equations. The `@[vcspec]` registry holds relational rules only and
+core's `@[spec]` rules: `vcstep` is one step of core `vcgen`, and PolyFun’s `pvcgen` selects
+a reading and generates conditions. For calculations use `simp [wp_eval, pvcgen_finish]`. The `@[vcspec]` registry holds relational rules only and
 is indexed via `Lean.Meta.Sym.Pattern` / `Lean.Meta.Sym.DiscrTree`. `Sym.*` is under active
 development in core Lean; see the *Internal Architecture* and *SymM Stability Note* sections of
 that doc for the churn classes to watch at each toolchain bump.

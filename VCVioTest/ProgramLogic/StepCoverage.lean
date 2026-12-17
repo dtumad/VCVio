@@ -28,6 +28,8 @@ these tactics closes in one call (`withReader`, a `StateT.run` triple, a `tryCat
 
 public section
 
+set_option experimental.vcgen true
+
 namespace VCVioTest.ProgramLogic.StepCoverage
 
 open scoped Std.WP OracleComp.Lower WriterT.MonoidWP OracleComp.ProgramLogic
@@ -147,7 +149,7 @@ example (oa : OracleComp spec α) (post : α → Nat → ℝ≥0∞) :
 example (y : OptionT (OracleComp spec) α) (post : α → ℝ≥0∞) (nonePost : Unit → ℝ≥0∞)
     (pre : ℝ≥0∞) (h : ⦃ pre ⦄ y ⦃ post; estack⟨nonePost⟩ ⦄) :
     ⦃pre⦄ ((failure : OptionT (OracleComp spec) α) <|> y) ⦃post; estack⟨nonePost⟩⦄ := by
-  pvcgen
+  simpa using h
 
 example (a : α) (h : String → ExceptT String (OracleComp spec) α) (post : α → ℝ≥0∞)
     (errPost : String → ℝ≥0∞) :
@@ -173,11 +175,11 @@ example (oa : OracleComp spec α) (post : Nat × α → Nat → ℝ≥0∞) (non
         let a ← (MonadLift.monadLift (OptionT.lift oa) : StateT Nat (OptionT (OracleComp spec)) α)
         pure (s, a))
       ⦃post; estack⟨nonePost⟩⦄ := by
-  pvcgen
+  pvcgen; simp [wp_norm, pvcgen_finish]
 
 example (oa : OracleComp spec α) (n : ℕ) (post : List α → ℝ≥0∞) :
     ⦃wp⟦oa⟧ (fun x => wp⟦oa.replicate n⟧ (fun xs => post (x :: xs)))⦄
       oa.replicate (n + 1) ⦃post⦄ := by
-  pvcgen
+  simp [wp_eval]
 
 end VCVioTest.ProgramLogic.StepCoverage

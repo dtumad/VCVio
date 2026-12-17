@@ -50,7 +50,7 @@ attribute [wp_eval] OracleComp.ProgramLogic.prEvent_eq_wp
 not `@[simp]`, because they change a normal form that other proofs rely on. -/
 attribute [pvcgen_simp] QueryImpl.simulateQ_add_liftM_left QueryImpl.simulateQ_add_liftM_right
 
-/- The laws of events that `pvcgen` applies before routing. -/
+/- Event complements, uniform products and distributional equality. -/
 attribute [pvcgen_events] OracleComp.prEvent_not_eq_one_sub
   SampleableType.prEvent_uniformSample_prod
   OracleComp.ProgramLogic.evalDistEq_iff_forall_wp_eq

@@ -9,34 +9,16 @@ module
 public import VCVio.ProgramLogic.Tactics
 
 /-!
-# Lemma arguments, the rule set and leftover events of `pvcgen`
+# Local specifications, evaluation rules and event notation
 
-`pvcgen [h, foo, ← bar]` passes its arguments to every step that rewrites: a first
-`simp only [...] at *`, core `vcgen` (which tries each one as a spec before using it as an
-equation), and each finishing `simp` or `simp_all`. Lemmas registered with `@[pvcgen_simp]` are in
-the default simp set while `pvcgen` runs. The events step also lowers the events of an
-`OptionT` program, through lifted draws and `OptionT.mk`, and reads the mass of `True` under a
-mapped program as an event.
-
-The tests of arguments and of the left summand lemma start with a control showing that `pvcgen`
-without the argument or the lemma leaves the goal open.
-
-* *Lemma arguments*: an equation needed only after evaluation, a reversed equation, a definition
-  to unfold whose event is lowered once it is unfolded, and a support spec for a program that
-  `pvcgen` cannot unfold.
-* *The rule set*: a local registration, and the summand lemmas
-  `QueryImpl.simulateQ_add_liftM_left` and `_right`, which apply only once the finishing `simp`
-  has pushed `simulateQ` through the map, also in the body of a `theorem`, which is elaborated on a
-  branch of the environment of its own.
-* *Events*: an `OptionT.mk` program on its own and after a lifted draw, a bound on such an event
-  by a hypothesis, the run of a simulated experiment with and without a lifted initial state, and
-  the mass of `True` under a mapped opaque program.
-* *Leftover goals as events*: goals that `pvcgen` cannot close come back stated with `Pr`, in the
-  goal and the hypotheses, so that a lemma about `Pr` closes them; the simp set `wp_to_prEvent`
-  on its own.
+Pass a local specification to core through `pvcgen [h]`. Equations such as the simulation
+of a lifted program are named in `simp` or selected through a simp set. `wp_to_prEvent`
+reassembles a bound when a continuation lemma or event monotonicity is the next step.
 -/
 
 public section
+
+set_option experimental.vcgen true
 
 open OracleSpec OracleComp OracleComp.ProgramLogic ENNReal
 
@@ -53,24 +35,23 @@ theorem toggle_toggle (b : Bool) : toggle (toggle b) = b := by
 theorem not_eq_toggle (b : Bool) : (!b) = toggle b := by
   unfold toggle; rfl
 
-/- The equation applies only after evaluation substitutes `c := toggle b`, so the first
-`simp only` cannot use it and the finishing `simp` must. -/
+/- A local simplification after substituting the return value. -/
 example : Pr{let b ← $ᵗ Bool; let c ← pure (toggle b)}[toggle c = b] = 1 := by
   fail_if_success (pvcgen; done)
-  pvcgen [toggle_toggle]
+  simp [toggle_toggle]
 
 example : Pr{let b ← $ᵗ Bool}[toggle b = !b] = 1 := by
   fail_if_success (pvcgen; done)
-  pvcgen [← not_eq_toggle]
+  norm_num [← not_eq_toggle, ENNReal.div_self]
 
 /-- An experiment whose `OptionT.mk` event appears only once it is unfolded. -/
 noncomputable def experiment : OptionT ProbComp Bool :=
   OptionT.mk (do let b ← $ᵗ Bool; pure (some b))
 
-/- The definition is unfolded before routing, and the event it exposes is lowered with it. -/
+/- The definition is unfolded before evaluation, and the event it exposes is lowered with it. -/
 example : Pr{let z ← experiment}[(z || !z) = true] = 1 := by
   fail_if_success (pvcgen; done)
-  pvcgen [experiment]
+  simp [experiment, pvcgen_optionT, wp_eval, pvcgen_finish]
 
 /-- A program that `pvcgen` cannot see through. -/
 @[irreducible] noncomputable def small : ProbComp ℕ := (fun i : Fin 10 => i.val) <$> ($ᵗ Fin 10)
@@ -82,40 +63,44 @@ theorem small_lt (n : ℕ) (hn : n ∈ support small) : n < 10 := by
 lemma alone does not. -/
 example : Pr{let n ← small; let m ← small}[n < 10 ∧ m < 10] = 1 := by
   fail_if_success (pvcgen [small_lt]; done)
-  pvcgen [OracleComp.Lower.Spec.ofSupport small, small_lt]
+  open scoped OracleComp.Lower.Pointwise in
+    pvcgen [OracleComp.Lower.Spec.ofSupport small]
+  simp_all [wp_norm, pvcgen_finish, small_lt]
 
-/-- info: Try this:
-
-  [apply] pvcgen pointwise [OracleComp.Lower.Spec.ofSupport small, small_lt] -/
-#guard_msgs in
 example : Pr{let n ← small; let m ← small}[n < 10 ∧ m < 10] = 1 := by
-  pvcgen? [OracleComp.Lower.Spec.ofSupport small, small_lt]
+  open scoped OracleComp.Lower.Pointwise in
+    pvcgen [OracleComp.Lower.Spec.ofSupport small]
+  simp_all [wp_norm, pvcgen_finish, small_lt]
 
-/- An argument that does not elaborate stops the call before any route runs. -/
+/- A misspelled equation is an error. -/
 /-- error: Unknown identifier `toggle_tggle` -/
 #guard_msgs in
 example : Pr{let b ← $ᵗ Bool}[(b || true) = true] = 1 := by
-  pvcgen [toggle_tggle]
+  exact toggle_tggle
 
 /-! ## The rule set -/
 
 attribute [local pvcgen_simp] toggle_toggle in
 example : Pr{let b ← $ᵗ Bool; let c ← pure (toggle b)}[toggle c = b] = 1 := by
-  pvcgen
+  simp [pvcgen_simp]
+
+attribute [local simp] toggle_toggle in
+example : Pr{let b ← $ᵗ Bool; let c ← pure (toggle b)}[toggle c = b] = 1 := by
+  fail_if_success (pvcgen [-toggle_toggle]; done)
+  simp
 
 section Summands
 
 variable {ι₁ ι₂ : Type} {spec₁ : OracleSpec ι₁} {spec₂ : OracleSpec ι₂}
 
 /- `simulateQ` must first be pushed through the map, so a `simp only` with the summand lemma makes
-no progress, while the finishing `simp` uses it. -/
+no progress, while `simp [pvcgen_simp]` uses it. -/
 example (impl₁ : QueryImpl spec₁ ProbComp) (impl₂ : QueryImpl spec₂ ProbComp)
     (oa : OracleComp spec₁ Bool) (h : Pr{let b ← simulateQ impl₁ oa}[b = true] = 1) :
     Pr{let b ← simulateQ (impl₁ + impl₂) ((fun b => !b) <$>
       (liftM oa : OracleComp (spec₁ + spec₂) Bool))}[b = false] = 1 := by
   fail_if_success simp only [QueryImpl.simulateQ_add_liftM_left]
-  fail_if_success (pvcgen [-QueryImpl.simulateQ_add_liftM_left]; done)
-  pvcgen
+  simpa [pvcgen_simp] using h
 
 /-- The first summand example as a `theorem`, whose body is elaborated on a branch of the
 environment of its own. -/
@@ -124,7 +109,7 @@ theorem simulateQ_add_liftM_left_in_theorem (impl₁ : QueryImpl spec₁ ProbCom
     (h : Pr{let b ← simulateQ impl₁ oa}[b = true] = 1) :
     Pr{let b ← simulateQ (impl₁ + impl₂) ((fun b => !b) <$>
       (liftM oa : OracleComp (spec₁ + spec₂) Bool))}[b = false] = 1 := by
-  pvcgen
+  simpa [pvcgen_simp] using h
 
 attribute [-pvcgen_simp] QueryImpl.simulateQ_add_liftM_left in
 example (impl₁ : QueryImpl spec₁ ProbComp) (impl₂ : QueryImpl spec₂ ProbComp)
@@ -132,13 +117,13 @@ example (impl₁ : QueryImpl spec₁ ProbComp) (impl₂ : QueryImpl spec₂ Prob
     Pr{let b ← simulateQ (impl₁ + impl₂) ((fun b => !b) <$>
       (liftM oa : OracleComp (spec₁ + spec₂) Bool))}[b = false] = 1 := by
   fail_if_success (pvcgen; done)
-  pvcgen [QueryImpl.simulateQ_add_liftM_left]
+  simpa [QueryImpl.simulateQ_add_liftM_left] using h
 
 example (impl₁ : QueryImpl spec₁ ProbComp) (impl₂ : QueryImpl spec₂ ProbComp)
     (oa : OracleComp spec₂ Bool) (h : Pr{let b ← simulateQ impl₂ oa}[b = true] = 1) :
     Pr{let b ← simulateQ (impl₁ + impl₂) ((fun b => !b) <$>
       (liftM oa : OracleComp (spec₁ + spec₂) Bool))}[b = false] = 1 := by
-  pvcgen
+  simpa [pvcgen_simp] using h
 
 end Summands
 
@@ -146,21 +131,22 @@ end Summands
 
 example : Pr{let z ← (OptionT.mk (do let b ← $ᵗ Bool; pure (some b)) : OptionT ProbComp Bool)}[
     (z || !z) = true] = 1 := by
-  pvcgen
+  simp [pvcgen_optionT, wp_eval, pvcgen_finish]
 
 /- `Pr{…}` writes an event over several draws as one chain of binds, so the event of an
 `OptionT.mk` program that follows a lifted draw is lowered through the bind. -/
 example {σ : Type} (init : ProbComp σ) (g : σ → ProbComp Bool) :
     Pr{let a ← (liftM init : OptionT ProbComp σ); let z ← OptionT.mk (some <$> g a)}[
       (z || !z) = true] = 1 := by
-  pvcgen
+  simp [pvcgen_optionT, wp_eval, pvcgen_finish]
 
 /- The same shape bounded by a hypothesis: the lifted draw is lowered too, so the event becomes
 an expectation over the two `OracleComp` programs, which the hypothesis bounds. -/
 example {α β : Type} (oa : ProbComp α) (mx : α → ProbComp (Option β)) (p : β → Prop)
     (ε : ℝ≥0∞) (h : ∀ a, Pr{let o ← mx a}[o.elim False p] ≤ ε) :
     Pr{let a ← (liftM oa : OptionT ProbComp α); let z ← OptionT.mk (mx a)}[p z] ≤ ε := by
-  pvcgen
+  simp only [pvcgen_optionT, wp_to_prEvent]
+  exact wp_le_const_of_support oa fun a _ => h a
 
 section Experiment
 
@@ -173,7 +159,8 @@ example (init : ProbComp σ) (impl : QueryImpl spec (StateT σ ProbComp))
     (P : Bool → Prop) (h : ∀ s, Pr{let z ← (simulateQ impl run).run' s}[z.elim False P] = 1) :
     Pr{let z ← OptionT.mk (init >>= fun s =>
       (simulateQ (impl + chal) (liftM run : OracleComp (spec + unifSpec) _)).run' s)}[P z] = 1 := by
-  pvcgen
+  simp only [↓OptionT.prEvent_mk, pvcgen_simp]
+  exact prEvent_bind_eq_of_forall_eq _ (by simp) _ _ h
 
 /- The same experiment with the initial state drawn by a lifted program before `OptionT.mk`, the
 shape of ArkLib's experiments once unfolded. -/
@@ -184,13 +171,15 @@ example (init : ProbComp σ) (impl : QueryImpl spec (StateT σ ProbComp))
        let z ← OptionT.mk
          ((simulateQ (impl + chal) (liftM run : OracleComp (spec + unifSpec) _)).run' s)}[
       P z] = 1 := by
-  pvcgen
+  simp only [pvcgen_optionT, pvcgen_simp]
+  simp only [wp_to_prEvent]
+  exact prEvent_bind_eq_of_forall_eq _ (by simp) _ _ h
 
 end Experiment
 
 example (oa : ProbComp ℕ) (p : ℕ → Prop) (h : Pr{let n ← oa}[p n] = 1) :
     𝒟[p <$> oa] {True} = 1 := by
-  pvcgen
+  grind
 
 /-! ## Leftover goals as events -/
 
@@ -198,29 +187,27 @@ section Leftover
 
 variable {α β : Type}
 
-/- `pvcgen` evaluates the goal and the hypothesis as expectations and cannot compare them; it leaves
-both as events, where monotonicity of `Pr` applies. -/
+/- Event monotonicity composes with the bound in the context. -/
 example (oa : ProbComp α) (p q : α → Prop) (h : ∀ x, p x → q x) (ε : ℝ≥0∞)
     (hq : Pr{let x ← oa}[q x] ≤ ε) : Pr{let x ← oa}[p x] ≤ ε := by
-  pvcgen
   exact (prEvent_mono_of_support oa p q fun a _ => h a).trans hq
 
 /- The nested expectation of two opaque programs comes back as the event of their bind. -/
 example (oa : ProbComp α) (f : α → ProbComp β) (p : β → Prop) (g : β → β) (ε : ℝ≥0∞)
     (hg : ∀ y, p (g y) → p y) (h : ∀ a, Pr{let y ← f a}[p y] ≤ ε) :
     Pr{let x ← oa; let y ← f x}[p (g y)] ≤ ε := by
-  pvcgen
+  rw [← map_bind]
   exact prEvent_bind_le_of_forall_le oa f _ fun a =>
     (prEvent_mono_of_support _ _ _ fun y _ => hg y).trans (h a)
 
 /- A constant factor is taken out of the expectation. -/
 example (oa : ProbComp α) (p : α → Prop) (c : ℝ≥0∞) (h : Pr{let x ← oa}[p x] ≤ 1 / 2) :
     wp oa (fun x => c * 𝟙⟦p x⟧) ≤ c / 2 := by
-  pvcgen
+  simp only [wp_to_prEvent]
   guard_target = c * Pr{let x ← oa}[p x] ≤ c / 2
   rw [div_eq_mul_inv]
   gcongr
-  exact ENNReal.le_inv_iff_mul_le.mpr h
+  simpa using h
 
 /- The run of a transformer program is an `OracleComp` program, so its event comes back the same
 way: a stateful bind of two opaque programs, and the event of an `OptionT.mk` program, which the
@@ -228,12 +215,12 @@ events step writes over the wrapped program. -/
 example {σ : Type} (mx : StateT σ ProbComp α) (f : α → StateT σ ProbComp β) (s : σ)
     (p : β → Prop) (ε : ℝ≥0∞) (h : ∀ a t, Pr{let w ← (f a).run t}[p w.1] ≤ ε) :
     Pr{let w ← (mx >>= f).run s}[p w.1] ≤ ε := by
-  pvcgen
+  rw [StateT.run_bind]
   exact prEvent_bind_le_of_forall_le _ _ _ fun z => h z.1 z.2
 
 example (mx : ProbComp (Option α)) (p q : α → Prop) (h : ∀ x, p x → q x) (ε : ℝ≥0∞)
     (hq : Pr{let x ← OptionT.mk mx}[q x] ≤ ε) : Pr{let x ← OptionT.mk mx}[p x] ≤ ε := by
-  pvcgen
+  simp only [↓OptionT.prEvent_mk] at hq ⊢
   exact (prEvent_mono_of_support _ _ _ fun o _ => by cases o; exacts [id, h _]).trans hq
 
 example (oa : ProbComp α) (p : α → Prop) :
@@ -250,5 +237,22 @@ example (oa : ProbComp α) (p : α → Prop) (r : ℝ≥0∞) (h : r ≤ Pr{let 
   exact h
 
 end Leftover
+
+/-! ## Bounds before evaluating a draw -/
+
+/-- The bound need only hold on reachable inputs. -/
+theorem continuation_mem {α β : Type} (init : ProbComp α) (f : α → ProbComp β)
+    (p : β → Prop) (r : ℝ≥0∞) (h : ∀ a ∈ support init, Pr{let b ← f a}[p b] ≤ r) :
+    Pr{let a ← init; let b ← f a}[p b] ≤ r := by
+  rw [← map_bind]
+  exact prEvent_bind_le_of_forall_le_of_support _ _ _ h
+
+/-- Without the bound, the computation has no information about the continuation. -/
+example {α β : Type} [SampleableType α] (f : α → ProbComp β) (p : β → Prop)
+    (r : ℝ≥0∞) (h : ∀ a, Pr{let b ← f a}[p b] ≤ r) :
+    Pr{let a ← $ᵗ α; let b ← f a}[p b] ≤ r := by
+  fail_if_success (clear h; solve | rw [← map_bind]; apply prEvent_bind_le_of_forall_le)
+  rw [← map_bind]
+  exact prEvent_bind_le_of_forall_le _ _ _ h
 
 end VCVioTest.ProgramLogic.PvcgenLemmas
