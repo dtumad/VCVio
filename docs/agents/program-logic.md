@@ -967,8 +967,8 @@ instances, and `vcgen`. The unary carriers in `Unary/WP/` consume these directly
   under `[OracleSpec.AnswerMeasure spec]`.
 - `open scoped ExpectationWP.Lower` selects expectation in `ℝ≥0∞`
   for any lawful monad with `LawfulEvalDistSemantics`. It also selects this carrier over
-  core `Prop` interpretations for monads such as `Option`. Its module is
-  `VCVio.ProgramLogic.Unary.WP.Measure`.
+  core `Prop` interpretations for monads such as `Option`. Import `PolyFun.Control.Do.Expectation` directly
+  or through `VCVio.ProgramLogic.Unary.WP.Measure`.
 - `open scoped OracleComp.Necessary` selects the necessary reading: a postcondition at every
   possible output.
 - `open scoped OracleComp.Probabilistic` selects the restricted algebra on `Set.Iic 1`.
@@ -1017,7 +1017,7 @@ the goal with core's `inferProgType?` before it calls `vcgen`. It keeps only wha
 - exact `ℝ≥0∞` expectations: core's lattice splits are a fixed table, so `vcgen` stops at
   `∫⁻`, `∑'`, `+` and `*`, and the `ExactWPMonad` equations and the oracle equations compute
   them;
-- the run bridges of `Unary/WP/Run.lean`, and candidate `List.foldlM` invariants;
+- the run equations from `PolyFun.Control.Do.Run`, and candidate `List.foldlM` invariants;
 - the relational logic (`RelTriple`, eRHL, `rvcgen`), which has no counterpart in core.
 
 The oracle equations that `pvcgen` evaluates with hold for every exception postcondition
