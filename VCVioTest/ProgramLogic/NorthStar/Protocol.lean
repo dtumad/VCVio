@@ -76,9 +76,8 @@ example {ι ιc σ α β : Type} {oSpec : OracleSpec ι} {chSpec : OracleSpec ι
           (ob >>= oc).run).run s)}[p z] := by
   fail_if_success (pvcgen; done)
   have hs : ∀ o ∈ support (ob >>= oc).run, ∃ a, o = some a ∧ p a := by
-    intro o ho
-    have := OptionT.mem_support_run_bind ob oc ho
-    grind
+    pvcgen +errorOnMissingSpec
+    all_goals grind
   refine le_of_eq (Eq.symm ?_)
   convert OptionT.prEvent_mk_simulateQ_run'_eq_one_of_support init
     (impl + QueryImpl.liftTarget (StateT σ ProbComp) ch) (ob >>= oc).run p hs using 2
@@ -93,9 +92,10 @@ example {ι α β : Type} {spec : OracleSpec ι}
     (hb : ∀ o ∈ support ob.run, ∃ b, o = some b ∧ q b)
     (hc : ∀ b, q b → ∀ o ∈ support (oc b).run, ∃ a, o = some a ∧ p a) :
     ∀ o ∈ support (ob >>= oc).run, ∃ a, o = some a ∧ p a := by
-  intro o ho
-  have := OptionT.mem_support_run_bind ob oc ho
-  grind
+  rw [MonadAttach.forall_support_iff_wp]
+  open scoped Std.WP MonadAttach.DemonicSpec MonadAttach.DemonicWP in
+    vcgen +jp
+  all_goals grind
 
 /-! ## Rejection and mass -/
 

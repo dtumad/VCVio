@@ -153,6 +153,13 @@ as in core. A pure fact about an output often belongs after generation, in `grin
 `exact`. The examples in `VCVioTest/ProgramLogic/PvcgenSupport.lean` keep this distinction
 visible on opaque programs.
 
+For an optional computation, a direct support proof can start with
+`rw [MonadAttach.forall_support_iff_wp]` followed by `vcgen +jp` under
+`open scoped Std.WP MonadAttach.DemonicSpec MonadAttach.DemonicWP`.
+This is the script behind `pvcgen support` for a universal support statement.
+See `VCVioTest/ProgramLogic/NorthStar/Protocol.lean` for both forms on a bind of
+opaque stages. For a single witness of membership use `OptionT.mem_support_run_bind`.
+
 | Proof step | What to use |
 |---|---|
 | Simplify the assertion language after core | `simp only [wp_norm]` |
