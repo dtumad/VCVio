@@ -6,6 +6,10 @@ It helps most when the input is a universal support statement, especially throug
 transformer. It can select the interpretation, open its specifications locally and
 preserve join points without making the proof depend on the internals of the interpreter.
 
+The [review comparison](pvcgen-review.md) repeats the experiment after the changes
+to the protocol and mask proofs. It lists every replacement, checks the declaration
+statements, and measures complete proof costs separately from frontend overhead.
+
 ## Three ways to enter a proof
 
 The Lean 4.37 experiment of 2026-12-16 starts from PolyFun `5349a3c8`, VCVio `907f00858` and

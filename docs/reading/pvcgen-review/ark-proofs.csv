@@ -1,0 +1,37 @@
+path,site,decl_index,declaration,selection,terminal_step,proof_lines_saved,original_hb,replacement_hb,original_file_s,replacement_file_s
+ArkLib/Commitments/Functional/Hachi/EndPiece/Reduction.lean,1,17,endPieceProver_run_support,retain,simp,14,559,1354,4.56,4.57
+ArkLib/Commitments/Functional/Hachi/Sumcheck/FinalEval.lean,1,16,finalEvalProver_run_support,retain,simp,14,652,1831,4.95,5.02
+ArkLib/Interactive/LiftContext.lean,1,4,Verifier.run_mapOutput,no direct finish,,,,,,
+ArkLib/Interactive/LiftContext.lean,2,5,Verifier.liftContext_run,retain,simp [wp_eval],4,833,859,4.05,3.37
+ArkLib/Interactive/Security/Composition/RoundByRoundKnowledge.lean,1,21,Verifier.rbrKnowledgeSoundnessPrefixDraw_append_of_pure_prefix,no direct finish,,,,,,
+ArkLib/Interactive/Security/Extractor.lean,1,26,run'_bind_map_const,no direct finish,,,,,,
+ArkLib/Interactive/Security/Soundness.lean,1,12,Verifier.validAcceptance_iff_support,exclude,simp,4,293,3688,2.61,3.76
+ArkLib/NonInteractiveArgument/NARG.lean,1,35,adaptiveNARGKnowledgeSoundnessExp_liftNARGExtractor,retain,simp,4,2559,3073,5.73,4.64
+ArkLib/NonInteractiveArgument/NARG.lean,2,37,adaptiveNARGKnowledgeSoundnessExp_liftComp,retain,simp,3,2487,2868,5.73,4.64
+ArkLib/OracleReduction/Composition/Sequential/Append/Completeness.lean,1,1,run_eq_of_pure_verifier,retain,simp,7,465,796,3.08,3.36
+ArkLib/OracleReduction/Composition/Sequential/Append/OrdinaryComposition.lean,1,6,append_prefix_bad_le,no direct finish,,,,,,
+ArkLib/OracleReduction/InteractiveProof/StateRestorationSoundness.lean,1,65,SRProver.toReduction_ofReduction,retain,simp,5,134,154,8.19,9.96
+ArkLib/OracleReduction/NARG/FiatShamir/Canonical/Security/Proofs/Soundness.lean,1,10,logged_fsSaltedVerify,retain,simp,3,1253,1579,4.52,5.12
+ArkLib/OracleReduction/Security/Accumulation.lean,1,6,prob_state_processRound_prover_le,no direct finish,,,,,,
+ArkLib/OracleReduction/Security/Accumulation.lean,2,7,prob_state_processRound_challenge_le,no direct finish,,,,,,
+ArkLib/OracleReduction/Security/Basic.lean,1,41,Verifier.id_soundness,no direct finish,,,,,,
+ArkLib/OracleReduction/Security/GuardedRoundByRound.lean,1,1,GuardedForm.check_and_of_prEvent_pos,no direct finish,,,,,,
+ArkLib/ProofSystem/Component/CheckClaim.lean,1,7,reduction_completeness,no direct finish,,,,,,
+ArkLib/ProofSystem/Component/ReduceClaim.lean,1,5,reduction_completeness_of_imp,no direct finish,,,,,,
+ArkLib/ProofSystem/Fri/Spec/BadEvents.lean,1,2,queryBad_concat_iff,exclude,simp,3,358,1280,4.4,4.71
+ArkLib/ProofSystem/ToyProblem/Spec/General.lean,1,28,oracleVerifier_verify_simulateQ_eq_pure,no direct finish,,,,,,
+ArkLib/ProofSystem/ToyProblem/Spec/SimplifiedIOR.lean,1,27,mem_outputRelationFor_of_probEvent_pos_oracleVerifier_run,no direct finish,,,,,,
+ArkLib/Security/Game.lean,1,3,run_eq_runOption,retain,simp,10,342,808,3.45,2.66
+ArkLib/Security/Game.lean,2,5,prEvent_runWithExtractor_eq,retain,simp [wp_eval],14,656,1285,3.45,2.66
+ArkLib/Security/PrivateCoins.lean,1,34,simulateQ_add_add_liftComp_right,retain,simp,3,286,304,14.88,16.58
+ArkLibTest/Data/Polynomial/FiniteDomainQuotient.lean,1,6,example,retain,"simp [wp_eval, pvcgen_finish]",4,248,319,5.21,6.05
+ArkLibTest/Data/Probability/Uniform.lean,1,2,example,retain,"simp [wp_eval, pvcgen_finish]",4,197,356,4.3,5.19
+ArkLibTest/Interactive/NARGProof.lean,1,23,readTwice_false,no direct finish,,,,,,
+ArkLibTest/Interactive/Oracle/HiddenBitAccess.lean,1,24,guess_success,no direct finish,,,,,,
+ArkLibTest/Interactive/Security/CompositionSoundness.lean,1,7,uniform_guess,no direct finish,,,,,,
+ArkLibTest/Interactive/Security/PrivateCoins.lean,1,7,accept_half,retain,"simp [wp_eval, pvcgen_finish]",3,836,854,2.92,3.02
+ArkLibTest/Interactive/Security/RuntimeSoundness.lean,1,12,guess_success,no direct finish,,,,,,
+ArkLibTest/Interactive/Security/RuntimeSoundness.lean,2,30,guess_match_probability,no direct finish,,,,,,
+ArkLibTest/OracleReduction/Composition/Sequential/QuantitativeGuarded.lean,1,11,rejection_probability,retain,"simp [wp_eval, pvcgen_finish]",4,343,742,3.68,4.06
+ArkLibTest/ProofSystem/Stir/ProximityGap.lean,1,2,prob_hypothesis_one_iff,retain,simp,2,2128,1577,7.65,7.12
+ArkLibTest/OracleReduction/NARG/FiatShamir/Completeness.lean,,9,interactive_complete,consumer,"simp [wp_eval, pvcgen_finish]",0,1824,1617,11.14,10.38
