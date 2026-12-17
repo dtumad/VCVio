@@ -18,20 +18,11 @@ Facts about oracles that keep state, which a paper states as properties of the o
 random oracle answers a repeated query consistently and has the distribution of an eagerly sampled
 table, logging and caching leave the output distribution unchanged, and a query bound survives a
 handler.
-
-| | `pvcgen` alone | with a hint | gap |
-|---|---|---|---|
-| Stateful oracle | 5 | 1 | 1 |
-
-A run `(simulateQ impl oa).run s` of a concrete program under a standard handler unfolds into
-closed arithmetic, which `pvcgen` closes. When a cache lookup depends on whether two queries of
-the program are equal, split on their equality first. A fact about a handler for every program
-goes through the library's equation for the whole run (`VCVio.ProgramLogic.Unary.HandlerRuns`): a
-logged run is the program, and a lazy random oracle is a table sampled up front. The gap is a query
-bound, which is not a goal form of `pvcgen`.
 -/
 
 public section
+
+set_option experimental.vcgen true
 
 open OracleSpec OracleComp OracleComp.ProgramLogic ENNReal
 open scoped OracleComp.ProgramLogic
@@ -46,7 +37,7 @@ example {D R : Type} [DecidableEq D] [SampleableType R] (d : D) :
     Pr{let z ← (simulateQ (D →ₒ R).randomOracle
       (do let u ← query (spec := D →ₒ R) d; let v ← query (spec := D →ₒ R) d
           pure (u, v))).run' ∅}[z.1 = z.2] = 1 := by
-  pvcgen
+  simp
 
 /-- A query at `d'` in between requires the two cases of `d' = d`. -/
 example {D R : Type} [DecidableEq D] [SampleableType R] (d d' : D) :
@@ -55,15 +46,15 @@ example {D R : Type} [DecidableEq D] [SampleableType R] (d d' : D) :
           let w ← query (spec := D →ₒ R) d; pure (u, w))).run' ∅}[z.1 = z.2] = 1 := by
   rcases eq_or_ne d' d with h | h
   · subst h
-    pvcgen
+    simp [wp_eval, pvcgen_finish]
   · have h' := Ne.symm h
-    pvcgen
+    simp_all [wp_eval, pvcgen_finish]
 
 example {D R : Type} [DecidableEq D] [SampleableType R] (d : D) (u : R)
     (c : (D →ₒ R).QueryCache) (hc : c d = some u) :
     Pr{let v ← (simulateQ (D →ₒ R).randomOracle (query (spec := D →ₒ R) d)).run' c}[v = u] =
       1 := by
-  pvcgen
+  simp_all [wp_eval, pvcgen_finish]
 
 /-! ## Logging and caching -/
 
@@ -71,14 +62,14 @@ example {D R : Type} [DecidableEq D] [SampleableType R] (d : D) (u : R)
 example {ι : Type} {spec : OracleSpec ι} [spec.AnswerMeasure] {α : Type}
     (oa : OracleComp spec α) (p : α → Prop) :
     Pr{let z ← (simulateQ spec.loggingOracle oa).run}[p z.1] = Pr{let x ← oa}[p x] := by
-  pvcgen
+  simp
 
 /-- Caching a single query from the empty cache leaves its distribution unchanged. -/
 example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} [spec.AnswerMeasure] (t : ι)
     (p : spec.Range t → Prop) :
     Pr{let u ← (simulateQ spec.cachingOracle (query t : OracleComp spec _)).run' ∅}[p u] =
       Pr{let u ← (query t : OracleComp spec _)}[p u] := by
-  pvcgen
+  simp
 
 /-! ## Lazy and eager sampling
 
@@ -89,7 +80,7 @@ example {D R : Type} [DecidableEq D] [Finite D] [SampleableType R] [SampleableTy
     {α : Type} (oa : OracleComp (D →ₒ R) α) (p : α → Prop) :
     Pr{let x ← (simulateQ randomOracle oa).run' ∅}[p x] =
       Pr{let g ← $ᵗ (D → R)}[p (evalWithAnswerFn (QueryImpl.ofFn g) oa)] := by
-  pvcgen
+  simp only [pvcgen_runs]
 
 /-! ## A query bound through a handler
 
@@ -104,7 +95,7 @@ hit costs nothing), and the lowering of `IsTotalQueryBound` to the charge triple
 example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type} (oa : OracleComp spec α)
     (n : ℕ) (h : IsTotalQueryBound oa n) (cache : spec.QueryCache) :
     IsTotalQueryBound ((simulateQ spec.cachingOracle oa).run cache) n := by
-  fail_if_success (pvcgen; done)
+  fail_if_success pvcgen
   exact cachingOracle.isTotalQueryBound_run_simulateQ h cache
 
 end VCVioTest.ProgramLogic.NorthStar.StatefulOracle

@@ -10,20 +10,15 @@ public import VCVio.ProgramLogic.Tactics
 public import VCVio.OracleComp.QueryTracking.CachingOracle
 
 /-!
-# `pvcgen` on runs of stateful oracles
+# Stateful handler equations
 
-Two behaviours of `pvcgen` on a program run under a handler with state.
-
-The `compute` route first rewrites a whole run into the program it runs, with the equations of
-`VCVio.ProgramLogic.Unary.HandlerRuns`: an expectation of the output of a logged run is an
-expectation of the program, and a lazy random-oracle run from any cache is a table sampled up
-front. The examples in the first section fail when either equation leaves the route's `runs` pass.
-
-With an intervening query, split on equality of the two inputs. The second section checks
-that the cache equations suffice for each case, including a composite input.
+The `pvcgen_runs` set relates logged runs to the programs they run and a random oracle
+to a table sampled in advance. The caching equations apply after splitting on equality of keys.
 -/
 
 public section
+
+set_option experimental.vcgen true
 
 open OracleSpec OracleComp OracleComp.ProgramLogic ENNReal
 
@@ -35,7 +30,7 @@ namespace VCVioTest.ProgramLogic.HandlerRuns
 example {ι : Type} {spec : OracleSpec ι} [spec.AnswerMeasure] {α : Type}
     (oa : OracleComp spec α) (f : α → ℝ≥0∞) :
     wp (simulateQ spec.loggingOracle oa).run (fun z => f z.1) = wp oa f := by
-  pvcgen
+  simp [pvcgen_runs, wp_eval, pvcgen_finish]
 
 /-- A lazy random oracle started from a cache `c` answers as `c` where `c` has an answer and as a
 uniform table elsewhere. -/
@@ -43,7 +38,7 @@ example {D R : Type} [DecidableEq D] [Finite D] [SampleableType R] [SampleableTy
     {α : Type} (oa : OracleComp (D →ₒ R) α) (c : (D →ₒ R).QueryCache) (p : α → Prop) :
     Pr{let x ← (simulateQ randomOracle oa).run' c}[p x] =
       Pr{let g ← $ᵗ (D → R)}[p (evalWithAnswerFn (QueryImpl.ofFn (tableExtending c g)) oa)] := by
-  pvcgen
+  simp only [pvcgen_runs]
 
 /-! ## Splitting on two queries -/
 
@@ -54,9 +49,9 @@ example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} [spec.AnswerMeasure]
           let w ← query (spec := spec) t; pure (u, w))).run' ∅}[z.1 = z.2] = 1 := by
   rcases eq_or_ne t' t with h | h
   · subst h
-    pvcgen
+    simp [wp_eval, pvcgen_finish]
   · have h' := Ne.symm h
-    pvcgen
+    simp_all [wp_eval, pvcgen_finish]
 
 /-- Queries at pairs, neither of which is a variable. -/
 example {D R : Type} [DecidableEq D] [SampleableType R] (m m' : D) (r r' : ℕ) :
@@ -66,8 +61,8 @@ example {D R : Type} [DecidableEq D] [SampleableType R] (m m' : D) (r r' : ℕ) 
   generalize (m', r') = t
   rcases eq_or_ne t (m, r) with h | h
   · subst h
-    pvcgen
+    simp [wp_eval, pvcgen_finish]
   · have h' := Ne.symm h
-    pvcgen
+    simp_all [wp_eval, pvcgen_finish]
 
 end VCVioTest.ProgramLogic.HandlerRuns

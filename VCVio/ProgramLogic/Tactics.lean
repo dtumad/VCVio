@@ -19,10 +19,9 @@ Import this file for proofs in VCVio's program logics. It provides the tactics t
 goals), in relational goals (couplings and equalities of distributions), and in goals about
 query handlers. It also imports the `positivity` extension for `measureTVDist`.
 
-Core Lean's `vcgen` is the generic verification-condition generator over `Std.WP`. `pvcgen`
-hands unary goals to it in the lower reading, or evaluates them with the exact `wp` equations,
-and `vcstep` is one step of it; neither keeps rules of its own. A unary specification is a
-theorem tagged with core's `@[spec]`.
+Core Lean's `vcgen` generates verification conditions for `Std.WP`. PolyFun's `pvcgen`
+selects a judgment bridge and calls core. For exact evaluation use `simp only [wp_eval]`.
+A unary specification is a theorem tagged with core's `@[spec]`.
 
 Tag a relational theorem with `@[vcspec]` to make it available to the lookup of `rvcstep` and
 `rvcgen`. The `?` variants choose their steps with a planner and suggest a script that replays
@@ -31,11 +30,9 @@ them.
 ## Tactics
 
 Unary tactics (`VCVio.ProgramLogic.Tactics.Unary`), on `Triple`, `wp` and probability goals:
-* `pvcgen`: closes the goal through core `vcgen` or the exact `wp` equations, by the first of
-  its routes that succeeds. Variants: `pvcgen r` (one route), `pvcgen inv I` (a loop invariant
-  in core's form) and `pvcgen using cut` (a bind cut).
-* `pvcgen?`: `pvcgen`, with a suggested `pvcgen r` call that replays the route that closed the
-  goal.
+* `pvcgen` generates conditions for triples, event bounds and support statements.
+  Pass an invariant with `pvcgen invariants · I` and a bind cut with `pvcgen using cut`.
+* `pvcgen?` suggests an ordinary script with the same residual goals.
 * `vcstep`: one step of core `vcgen`, which applies one `@[spec]` rule. Variants: `using cut`,
   `with thm`, `inv I`, and on probability equalities `rw`, `rw under n`, `rw normalize`,
   `rw congr` and `rw congr'`. The `rw` forms accept `as ⟨x, hx, …⟩` to name what the step

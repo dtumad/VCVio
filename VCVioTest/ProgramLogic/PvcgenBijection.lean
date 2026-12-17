@@ -11,14 +11,16 @@ public import VCVio.OracleComp.Constructions.UniformFinMeasure
 public import Mathlib.Data.ZMod.Defs
 
 /-!
-# Bijections and bad events in `pvcgen`
+# Bijections and bad events in probability calculations
 
-The finish reindexes a finite sum along a bijection in its body (`reindexSum`, `reindexTsum`).
+The `pvcgen_finish` set reindexes a sum along a bijection (`reindexSum`, `reindexTsum`).
 A bound up to a bad event follows by comparing the postconditions or by providing the event to
 `prEvent_le_prEvent_add_prEvent_of_imp`.
 -/
 
 public section
+
+set_option experimental.vcgen true
 
 open OracleSpec OracleComp OracleComp.ProgramLogic ENNReal
 open scoped OracleComp.ProgramLogic
@@ -66,18 +68,18 @@ example (n : ℕ) (m : BitVec n) (post : BitVec n → BitVec n → ℝ≥0∞) :
   fail_if_success simp only [↓reindexSum]
   rw [add_zero]
 
-/-! ## Transport through `pvcgen`
+/-! ## Transport through `pvcgen_finish`
 
-The finish reindexes the average of any uniform draw, finite sum or not. These fail if the
-simprocs leave the finish. -/
+The `pvcgen_finish` set reindexes the average of any uniform draw, including a draw
+expressed using a `tsum`. -/
 
 example (n : ℕ) (j c : Fin (n + 1)) :
     Pr{let i ← $[0..n]}[i + j = c] = ((n + 1 : ℕ) : ℝ≥0∞)⁻¹ := by
-  pvcgen
+  simp [wp_eval, pvcgen_finish]
 
 example {α : Type} [SampleableType α] (f : α → α) (hf : Function.Bijective f) (p : α → Prop) :
     Pr{let k ← $ᵗ α}[p (f k)] = Pr{let k ← $ᵗ α}[p k] := by
-  pvcgen
+  simp [wp_eval, pvcgen_finish]
 
 /-! ## Up to bad
 
@@ -93,7 +95,7 @@ example {α : Type} [SampleableType α] [Fintype α] (x₀ : α) (f g : α → B
 
 example {α : Type} (oa : ProbComp α) (bad p q : α → Prop) (h : ∀ x, ¬ bad x → p x → q x) :
     Pr{let x ← oa}[p x] ≤ Pr{let x ← oa}[q x] + Pr{let x ← oa}[bad x] := by
-  pvcgen
+  exact prEvent_le_prEvent_add_prEvent_of_imp oa fun x hx hn => h x hn hx
 
 example {α : Type} (oa : ProbComp α) (p q A bad : α → Prop) (ε : ℝ≥0∞)
     (_h₁ : ∀ x, A x → p x → q x) (h₂ : ∀ x, ¬ bad x → p x → q x)

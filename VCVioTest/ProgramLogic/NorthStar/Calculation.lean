@@ -16,21 +16,11 @@ public import VCVio.OracleComp.QueryTracking.Birthday
 The calculations a paper does in one line: the collision probability of two uniform draws, the
 birthday bound for `q` queries, guessing a uniform secret in `q` tries, the failure probability
 of a retry loop and its expected number of trials.
-
-| | `pvcgen` alone | with a hint | gap |
-|---|---|---|---|
-| Calculation | 1 | 0 | 4 |
-
-The collision of two uniform draws closes as an average of averages. The rest need a step
-beyond evaluation. Guessing a secret drawn after an opaque adversary bounds an expectation over
-the adversary's output by a bound on every continuation, and then applies the union bound. The
-birthday bound is a library theorem about a logged run, and `pvcgen` applies no `Pr` bound from
-the library. A recursive retry loop needs induction, which a reader supplies; `pvcgen` then has to
-unfold one iteration, which it does not do for a recursive definition, and use the induction
-hypothesis.
 -/
 
 public section
+
+set_option experimental.vcgen true
 
 open OracleSpec OracleComp OracleComp.ProgramLogic ENNReal
 open scoped OracleComp.ProgramLogic
@@ -41,7 +31,9 @@ namespace VCVioTest.ProgramLogic.NorthStar.Calculation
 
 example {α : Type} [SampleableType α] [Fintype α] :
     Pr{let x ← $ᵗ α; let y ← $ᵗ α}[x = y] = (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  pvcgen
+  classical
+  simp only [pvcgen_structure, pvcgen_uniform]
+  simp [wp_eval, pvcgen_finish]
 
 /- gap(pvcgen, 2026-12-03): an adversary that outputs `q` guesses before the secret is drawn
 finds it with probability at most `q / |α|`. `pvcgen` stops at
@@ -50,7 +42,7 @@ over an opaque prefix by a bound on every continuation (`prEvent_bind_le_of_fora
 union bound over the guesses (`SampleableType.prEvent_uniformSample_exists_eq_le`). -/
 example {α : Type} [SampleableType α] [Fintype α] {q : ℕ} (adv : ProbComp (Fin q → α)) :
     Pr{let g ← adv; let s ← $ᵗ α}[∃ i, g i = s] ≤ q / Fintype.card α := by
-  fail_if_success (pvcgen; done)
+  fail_if_success pvcgen
   simpa only [map_bind, id_map] using prEvent_bind_le_of_forall_le adv
     (fun g => (fun s => ∃ i, g i = s) <$> ($ᵗ α : ProbComp α)) id
     fun g => by simpa using SampleableType.prEvent_uniformSample_exists_eq_le g
@@ -65,7 +57,7 @@ example {ι : Type} [Inhabited ι] {spec : OracleSpec.{0, 0} ι} [spec.UniformAn
     (hrange : ∀ t, Fintype.card (spec.Range default) ≤ Fintype.card (spec.Range t)) :
     Pr{let z ← (simulateQ loggingOracle oa).run}[LogHasCollision z.2] ≤
       (q ^ 2 : ℝ≥0∞) / (2 * Fintype.card (spec.Range default)) := by
-  fail_if_success (pvcgen; done)
+  fail_if_success pvcgen
   exact prEvent_logCollision_le_birthday_total oa q hq hrange
 
 /-! ## A retry loop
@@ -92,7 +84,7 @@ def trials : ℕ → ProbComp ℕ
 
 /-- All `n` tries fail with probability `2⁻¹ ^ n`. -/
 example (n : ℕ) : Pr{let b ← retry n}[b = false] = 2⁻¹ ^ n := by
-  fail_if_success (induction n <;> (simp only [retry]; pvcgen; done))
+  fail_if_success (induction n <;> (simp only [retry]; pvcgen))
   induction n with
   | zero => simp [retry]
   | succ n ih =>
@@ -102,7 +94,7 @@ example (n : ℕ) : Pr{let b ← retry n}[b = false] = 2⁻¹ ^ n := by
 
 /-- The loop makes at most two flips on average. -/
 example (n : ℕ) : wp⟦trials n⟧ (fun k => (k : ℝ≥0∞)) ≤ 2 := by
-  fail_if_success (induction n <;> (simp only [trials]; pvcgen; done))
+  fail_if_success (induction n <;> (simp only [trials]; pvcgen))
   induction n with
   | zero => simp [trials]
   | succ n ih =>
