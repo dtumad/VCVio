@@ -766,6 +766,7 @@ public import VCVio.ProgramLogic.Tactics.Relational.Internals
 public import VCVio.ProgramLogic.Tactics.Relational.Internals.Driver
 public import VCVio.ProgramLogic.Tactics.Relational.Internals.Steps
 public import VCVio.ProgramLogic.Tactics.Unary
+public import VCVio.ProgramLogic.Tactics.Unary.Evaluation
 public import VCVio.ProgramLogic.Tactics.Unary.ProbEq
 public import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 public import VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr

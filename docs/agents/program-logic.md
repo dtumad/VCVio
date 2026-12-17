@@ -19,6 +19,19 @@ type. Countable oracle response types suffice for the qualitative bind rule
 `OracleComp.ProgramLogic.Relational.eRelWP_bind_le` assumes finite response types.
 Anchoring and the query-bijection rules use uniform response measures.
 
+## Proving event bounds and equalities directly
+
+Import `VCVio.ProgramLogic.Tactics.Unary.Evaluation` to use the oracle equations
+independently of the `pvcgen` command. For a lower bound or an event of probability
+one, open `OracleComp.Lower`, run `simp only [wp_goal]` and then `vcgen`.
+Open `OracleComp.Lower.Pointwise` as well to reason about each possible draw.
+A postcondition on every returned value alone does not prove that a program returns.
+
+For an equality, `simp [wp_eval, pvcgen_finish]` evaluates exact expectations and
+simplifies indicators and finite sums. The finite-average rules take priority over the
+integral rules. Use `simp only [wp_to_prEvent]` separately to return to event notation.
+See [CoreVCGen](../../VCVioTest/ProgramLogic/CoreVCGen.lean) for both kinds of proof.
+
 ## In-Tree Walkthroughs
 
 - `Examples/ProgramLogic/UnaryStep.lean`: unary `vcstep`, core `vcgen` and `pvcgen` examples.

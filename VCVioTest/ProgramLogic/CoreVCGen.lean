@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 
-public import VCVio.ProgramLogic.Unary.WP.LowerSpecs
+public import VCVio.ProgramLogic.Tactics.Unary.Evaluation
 
 /-!
 # Core `vcgen` on oracle computations
@@ -25,6 +25,20 @@ namespace VCVioTest.ProgramLogic.CoreVCGen
 open OracleSpec OracleComp OracleComp.ProgramLogic Std.WP ENNReal
 
 set_option experimental.vcgen true
+
+section Events
+
+open scoped OracleComp.Lower
+
+-- The oracle equations and core specifications work without the optional tactic import.
+example (n : ℕ) : Pr{let x ← (pure n : ProbComp ℕ)}[x = n] = 1 := by
+  simp only [wp_goal]
+  vcgen
+
+example : Pr{let b ← $ᵗ Bool}[b = true] = 2⁻¹ := by
+  simp [wp_eval, pvcgen_finish]
+
+end Events
 
 section Necessary
 open scoped OracleComp.Necessary

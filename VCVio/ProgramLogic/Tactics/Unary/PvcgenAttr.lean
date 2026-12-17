@@ -15,7 +15,7 @@ Each step of `pvcgen` that rewrites with a fixed list of lemmas takes the list a
 declared here. A simp set is indexed once, when its lemmas are registered, whereas a list of lemmas
 in a tactic is elaborated again by every call; and a set names its lemmas once, independently of
 the namespaces open where `pvcgen` runs. The lemmas are registered in
-`VCVio.ProgramLogic.Tactics.Unary.Pvcgen`, beside the steps that use them.
+`VCVio.ProgramLogic.Tactics.Unary.Evaluation`.
 
 While `pvcgen` runs, the lemmas of `pvcgen_simp` are in the default simp set, as if each call had
 registered them with `attribute [local simp]`: in its finishing step, in the comparison of
