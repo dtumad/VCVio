@@ -33,6 +33,11 @@ error `thresholdError C k`, for the finder that runs once below every challenge.
 rate above the threshold error gives a structured accepting tree
 (`exists_vecTree_of_thresholdError_lt_acceptRate`), with no finder program.
 
+`findChallenges` uses the challenge pool to select children and returns a proof of acceptance
+at each leaf. Under uniform draws, `findChallenges_bounds` bounds success and expected leaf
+visits for positive thresholds. It does not identify the distribution of ordered children
+returned by `thresholdFinder`.
+
 The recursions of `Rewinding/ThresholdBounds.lean` are the steps of these folds at one request:
 `acceptRate_cons` is the integration spec, `thresholdError_cons` is the slack, and
 `affine_error_compose` is the step of `PFunctor.FreeM.finder_bound`.
@@ -226,6 +231,24 @@ theorem thresholdError_eq_one_sub_slack (C : Fin n → Type) [∀ i, Fintype (C 
   rw [challenges, slack_askFin (P := challengeInterface C)]
   rfl
 
+/-- Pick successful children in the order of the finite sampler's challenge pool. -/
+@[expose] def challengeSelector (C : Fin n → Type) [∀ i, SampleableType (C i)]
+    [∀ i, DecidableEq (C i)] (k : Fin n → ℕ) :
+    (Display.subsetsOfCard (P := challengeInterface C) k).Selector :=
+  Display.Selector.subsetsOfCard (P := challengeInterface C) k (fun i => challengePool (C i))
+    (fun i => nodup_challengePool (C i)) (fun _ b => mem_challengePool b)
+
+/-- Search for a selected tree carrying a proof of acceptance at every leaf. The program
+leaves the challenge requests and draws without replacement to the handler. -/
+@[expose] def findChallenges (C : Fin n → Type) [∀ i, Fintype (C i)]
+    [∀ i, SampleableType (C i)] [∀ i, DecidableEq (C i)]
+    (k : Fin n → ℕ) (f : ((i : Fin n) → C i) → Bool) :
+    FreeM (challengeInterface C).withDraw
+      (Option (Display.Selected (Display.subsetsOfCard k)
+        (fun x => PLift (f x = true)) (challenges C)) × ℕ) :=
+  FreeM.findWith (P := challengeInterface C) (F := fun x => PLift (f x = true))
+    _ (challengeSelector C k) (fun x => if h : f x then some ⟨h⟩ else none) (challenges C)
+
 section Uniform
 
 variable (C : Fin n → Type) [∀ i, Fintype (C i)] [∀ i, MeasurableSpace (C i)]
@@ -263,6 +286,40 @@ theorem acceptRate_le_thresholdError_add [∀ i, DecidableEq (C i)]
   rw [acceptRate_eq_wpFold_challenges C ν hν, ← hslack, thresholdError_eq_one_sub_slack]
   exact hbound
 
+/-- The success and leaf-count bounds hold for any choice of supported children and any
+leaf certificate whose presence agrees with the acceptance test. -/
+theorem findWith_challenges_bounds [∀ i, DecidableEq (C i)] [∀ i, IsProbabilityMeasure (ν i)]
+    (k : Fin n → ℕ) (hk : ∀ i, 1 ≤ k i) (f : ((i : Fin n) → C i) → Bool)
+    (sel : (Display.subsetsOfCard (P := challengeInterface C) k).Selector)
+    {F : ((i : Fin n) → C i) → Type} (leaf : (x : _) → Option (F x))
+    (hf : ∀ x, (leaf x).isSome = f x) :
+    let run := FreeM.findWith (P := challengeInterface C) _ sel leaf (challenges C)
+    let Φ := OpSpec.finderRun (P := challengeInterface C) ν
+    (acceptRate f ≤ thresholdError C k + (1 - thresholdError C k) *
+      run.wpFold Φ (fun z => if z.1.isSome then 1 else 0)) ∧
+    run.wpFold Φ (fun z => (z.2 : ℝ≥0∞)) ≤ ∏ i, (k i : ℝ≥0∞) := by
+  intro run Φ
+  constructor
+  · dsimp only [run, Φ]
+    rw [wpFold_findWith_success]
+    simpa only [hf] using acceptRate_le_thresholdError_add C ν hν k f
+  · exact (wpFold_findWith_count_le (P := challengeInterface C) ν k sel hk hν
+      leaf (challenges C)).trans_eq (wpFold_smul_askFin (P := challengeInterface C) ν k n
+        (fun i => i))
+
+/-- The bounds for the selected-tree search using the challenge sampler's enumeration. -/
+theorem findChallenges_bounds [∀ i, SampleableType (C i)] [∀ i, DecidableEq (C i)]
+    [∀ i, IsProbabilityMeasure (ν i)] (k : Fin n → ℕ) (hk : ∀ i, 1 ≤ k i)
+    (f : ((i : Fin n) → C i) → Bool) :
+    let run := findChallenges C k f
+    let Φ := OpSpec.finderRun (P := challengeInterface C) ν
+    (acceptRate f ≤ thresholdError C k + (1 - thresholdError C k) *
+      run.wpFold Φ (fun z => if z.1.isSome then 1 else 0)) ∧
+    run.wpFold Φ (fun z => (z.2 : ℝ≥0∞)) ≤ ∏ i, (k i : ℝ≥0∞) :=
+  findWith_challenges_bounds C ν hν k hk f (challengeSelector C k)
+    (F := fun x => PLift (f x = true)) (fun x => if h : f x then some ⟨h⟩ else none)
+    (by intro x; split <;> simp_all)
+
 /-- Success and expected leaf count of PolyFun's selected-tree finder on a fixed sequence
 of uniform challenges. The leaf test accepts exactly the vectors on which `f` returns true. -/
 theorem find_challenges_bounds [∀ i, DecidableEq (C i)] [∀ i, IsProbabilityMeasure (ν i)]
@@ -273,15 +330,9 @@ theorem find_challenges_bounds [∀ i, DecidableEq (C i)] [∀ i, IsProbabilityM
     let Φ := OpSpec.finderRun (P := challengeInterface C) ν
     (acceptRate f ≤ thresholdError C k + (1 - thresholdError C k) *
       run.wpFold Φ (fun z => if z.1.isSome then 1 else 0)) ∧
-    run.wpFold Φ (fun z => (z.2 : ℝ≥0∞)) ≤ ∏ i, (k i : ℝ≥0∞) := by
-  intro leaf run Φ
-  constructor
-  · dsimp only [run, Φ]
-    rw [wpFold_find_success]
-    simpa [leaf] using acceptRate_le_thresholdError_add C ν hν k f
-  · exact (wpFold_find_count_le (P := challengeInterface C) ν k hk hν
-      (F := fun _ => Unit) leaf (challenges C)).trans_eq
-        (wpFold_smul_askFin (P := challengeInterface C) ν k n (fun i => i))
+    run.wpFold Φ (fun z => (z.2 : ℝ≥0∞)) ≤ ∏ i, (k i : ℝ≥0∞) :=
+  findWith_challenges_bounds C ν hν k hk f (.classical _) (F := fun _ => Unit)
+    (fun x => if f x then some () else none) (by intro x; cases f x <;> rfl)
 
 end Uniform
 

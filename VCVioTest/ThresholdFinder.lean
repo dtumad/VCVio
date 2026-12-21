@@ -6,9 +6,11 @@ Authors: Quang Dao
 
 module
 public import VCVio.CryptoFoundations.Rewinding.ThresholdFinder
+public import VCVio.CryptoFoundations.Rewinding.SelectedTree
 public import VCVio.CryptoFoundations.Rewinding.FinderBridge
 public import VCVio.CryptoFoundations.Rewinding.FixedTape
 meta import VCVio.CryptoFoundations.Rewinding.ThresholdFinder
+meta import VCVio.CryptoFoundations.Rewinding.SelectedTree
 
 /-!
 # Threshold extraction regressions
@@ -23,9 +25,10 @@ tree of accepting challenges exists, so it is never extracted and the scaled bou
 `ε ≤ κ + (1 − κ) p` holds with equality. This is checked for one round on the explicit pool and
 for the computable `thresholdFinder`, with its sampler-derived challenge pools, on two rounds of
 four challenges, where an acceptance function that accepts everything is always extracted with
-exactly four calls. On these two rounds, the sum of the per-round errors bounds the threshold
-error. A consumer instantiates the tree-finder contract and transfers it to frozen
-reruns.
+exactly four calls. The selected-tree program is checked on the same two acceptance functions
+over all choices of challenges and remaining draws. On these two rounds, the sum of the
+per-round errors bounds the threshold error. A consumer instantiates the tree-finder contract
+and transfers it to frozen reruns.
 -/
 
 public section
@@ -195,6 +198,25 @@ def twoRoundsCheck : IO Unit := do
     throw <| IO.userError "threshold finder: the guessing prover was extracted"
 
 run_cmd liftM twoRoundsCheck
+
+/-- Check every possible challenge and every allowed draw without replacement. -/
+def allSelectedRuns {α : Type} (test : α → Bool) :
+    PFunctor.FreeM (challengeInterface fourChallenges).withDraw α → Bool
+  | .pure x => test x
+  | .liftBind (.inl _) next => decide (∀ b : Fin 4, allSelectedRuns test (next b) = true)
+  | .liftBind (.inr q) next =>
+    decide (∀ b : q.2.val, allSelectedRuns test (next b) = true)
+
+/-- The selected-tree program passes the same success and cost checks on both provers. -/
+def selectedTreeCheck : IO Unit := do
+  unless allSelectedRuns (fun z => z.1.isSome && z.2 == 4)
+      (findChallenges fourChallenges twoBranches acceptAll) do
+    throw <| IO.userError "selected tree: expected success in four leaf visits"
+  unless allSelectedRuns (fun z => !z.1.isSome)
+      (findChallenges fourChallenges twoBranches guessZero) do
+    throw <| IO.userError "selected tree: the guessing prover was extracted"
+
+run_cmd liftM selectedTreeCheck
 
 /-! ## A consumer of the contract -/
 
