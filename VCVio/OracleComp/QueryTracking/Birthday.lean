@@ -8,6 +8,8 @@ module
 public import VCVio.OracleComp.QueryTracking.Collision
 public import ToMathlib.Data.ENNReal.Gauss
 public import VCVio.OracleComp.EvalDist.Measure
+import PolyFun.PFunctor.Free.Measure.Positions
+import VCVio.ProgramLogic.Unary.HoareTriple
 
 /-!
 # Birthday bounds for random-oracle collisions
@@ -258,53 +260,96 @@ theorem prEvent_pair_collision_le {α : Type}
 
 /-! ## Birthday bound for the log
 
-A log collision is a collision at some pair of positions. A union bound over the `choose n 2`
-pairs of positions gives `choose n 2 / |Range default|`, which is at most
-`n ^ 2 / (2 * |Range default|)`. -/
+Before the first collision a log of length `i` rules out at most `i` possible answers.
+Summing the resulting bounds over positions gives the binomial coefficient. -/
 
-/-- **Birthday bound for the log.** Let `oa` make at most `n` queries in total, and let
-`spec.Range default` be the smallest answer type. Under uniform answers, the log of `oa` has a
-collision (two distinct inputs with equal answers) with probability at most
-`choose n 2 / |Range default|`, the number of unordered pairs of query positions divided by the
-size of the answer type. -/
-theorem prEvent_logCollision_le_birthday_total_tight {α : Type}
-    [Inhabited ι]
-    (oa : OracleComp spec α)
-    (n : ℕ)
+omit [UniformAnswerMeasure spec] in
+open Classical in
+/-- In a log without a collision, at most `log.length` answers to a further query create one: such
+an answer equals the answer of an earlier entry. -/
+theorem card_filter_logHasCollision_append_le
+    (log : QueryLog spec) (hlog : ¬ LogHasCollision log) (t : ι) :
+    (Finset.univ.filter fun u : spec.Range t =>
+      LogHasCollision (log ++ [⟨t, u⟩])).card ≤ log.length := by
+  have hsub : (Finset.univ.filter fun u : spec.Range t => LogHasCollision (log ++ [⟨t, u⟩])) ⊆
+      log.toFinset.biUnion fun e => Finset.univ.filter fun u : spec.Range t => HEq e.2 u := by
+    intro u hu
+    rw [Finset.mem_filter] at hu
+    obtain ⟨i, j, hij, hne, heq⟩ := hu.2
+    simp only [Finset.mem_biUnion, List.mem_toFinset, Finset.mem_filter, Finset.mem_univ,
+      true_and]
+    have key : ∀ k : Fin (log ++ [(⟨t, u⟩ : (t : ι) × spec.Range t)]).length,
+        (∃ h : k.val < log.length, (log ++ [⟨t, u⟩])[k] = log[k.val]) ∨
+          (k.val = log.length ∧ (log ++ [⟨t, u⟩])[k] = ⟨t, u⟩) := by
+      intro k
+      by_cases h : k.val < log.length
+      · exact Or.inl ⟨h, List.getElem_append_left h⟩
+      · have hk : k.val = log.length := by
+          have := k.isLt
+          simp only [List.length_append, List.length_cons, List.length_nil] at this
+          omega
+        exact Or.inr ⟨hk, by simp [hk]⟩
+    rcases key i with ⟨hi, hi'⟩ | ⟨hi, hi'⟩ <;> rcases key j with ⟨hj, hj'⟩ | ⟨hj, hj'⟩
+    · rw [hi', hj'] at hne heq
+      exact absurd ⟨⟨i, hi⟩, ⟨j, hj⟩, fun h => hij (Fin.ext (Fin.mk.inj h)), hne, heq⟩ hlog
+    · rw [hi', hj'] at heq
+      exact ⟨log[i.val], List.getElem_mem hi, heq⟩
+    · rw [hi', hj'] at heq
+      exact ⟨log[j.val], List.getElem_mem hj, heq.symm⟩
+    · exact absurd (Fin.ext (hi.trans hj.symm)) hij
+  refine (Finset.card_le_card hsub).trans (Finset.card_biUnion_le.trans ?_)
+  refine (Finset.sum_le_card_nsmul _ _ 1 fun e _ => Finset.card_le_one.2 ?_).trans ?_
+  · intro u hu u' hu'
+    rw [Finset.mem_filter] at hu hu'
+    exact eq_of_heq (hu.2.symm.trans hu'.2)
+  · simpa using List.toFinset_card_le log
+
+/-- **Birthday bound for the log**, from the union bound over the positions of a run. -/
+theorem prEvent_logCollision_le_birthday_total_tight
+    {α : Type} [Inhabited ι] (oa : OracleComp spec α) (n : ℕ)
     (hbound : IsTotalQueryBound oa n)
     (hrange : ∀ t, Fintype.card (spec.Range default) ≤ Fintype.card (spec.Range t)) :
     Pr{let z ← (simulateQ loggingOracle oa).run}[LogHasCollision z.2] ≤
       (Nat.choose n 2 : ℝ≥0∞) / (Fintype.card (spec.Range default)) := by
-  let E : Fin n × Fin n → α × QueryLog spec → Prop := fun ij z =>
-    z.2.length > ij.1.val ∧ z.2.length > ij.2.val ∧
-      z.2[ij.1]?.bind (fun ei => z.2[ij.2]?.map (fun ej =>
-        ei.1 ≠ ej.1 ∧ HEq ei.2 ej.2)) = some true
-  let pairs := (Finset.univ : Finset (Fin n × Fin n)).filter (fun p => p.1 < p.2)
-  calc Pr{let z ← (simulateQ loggingOracle oa).run}[LogHasCollision z.2]
-      ≤ ∑ _ij ∈ pairs, (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹ := by
-        refine le_trans (prEvent_mono_of_support _ _ (fun z => ∃ ij ∈ pairs, E ij z) ?_) ?_
-        · intro z hz hcoll
-          obtain ⟨i, j, hij, hdist, heq⟩ := hcoll
-          have hlen := log_length_le_of_mem_support_run_simulateQ hbound hz
-          have hi_lt : i.val < n := i.isLt.trans_le hlen
-          have hj_lt : j.val < n := j.isLt.trans_le hlen
-          have key : ∀ (a b : Fin z.2.length) (ha : a.val < n) (hb : b.val < n),
-              a.val < b.val → z.2[a].1 ≠ z.2[b].1 → HEq z.2[a].2 z.2[b].2 →
-              ∃ ij ∈ pairs, E ij z := fun a b ha hb hab hd he =>
-            ⟨(⟨a.val, ha⟩, ⟨b.val, hb⟩), by simpa [pairs] using hab, a.isLt, b.isLt, by
-              rw [show z.2[(⟨a.val, ha⟩ : Fin n)]? = some z.2[a] by simp,
-                show z.2[(⟨b.val, hb⟩ : Fin n)]? = some z.2[b] by simp]
-              simp_all⟩
-          rcases lt_or_gt_of_ne hij with hlt | hgt
-          · exact key i j hi_lt hj_lt hlt hdist heq
-          · exact key j i hj_lt hi_lt hgt hdist.symm heq.symm
-        · refine (prEvent_exists_finset_le pairs _ E).trans (Finset.sum_le_sum ?_)
-          intro ⟨i, j⟩ hij
-          simp only [pairs, Finset.mem_filter, Finset.mem_univ, true_and] at hij
-          exact prEvent_pair_collision_le oa n hrange i j (Fin.ne_of_lt hij)
-    _ = (Nat.choose n 2 : ℝ≥0∞) / (Fintype.card (spec.Range default)) := by
-        rw [Finset.sum_const, nsmul_eq_mul, div_eq_mul_inv, Fintype.card_product_filter_lt,
-          Fintype.card_fin]
+  classical
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  have hpr : Pr{let z ← (simulateQ loggingOracle oa).run}[LogHasCollision z.2] =
+      PFunctor.FreeM.wpFold
+        (PFunctor.OpSpec.lintegral fun a => OracleSpec.AnswerMeasure.toMeasure (spec := spec) a)
+        (PFunctor.FreeM.withPath oa)
+        (fun path => if LogHasCollision (spec := spec) (PFunctor.FreeM.Path.trace oa path).toList
+          then 1 else 0) := by
+    rw [show (simulateQ loggingOracle oa).run = oa.withQueryLog from rfl,
+      ← map_pathLogResult_withPath]
+    change Pr{let z ← pathLogResult oa <$>
+      (PFunctor.FreeM.withPath oa : OracleComp spec _)}[LogHasCollision z.2] = _
+    rw [prEvent_map, ProgramLogic.prEvent_eq_wp_indicator, ProgramLogic.wp_eq_wpFold]
+  rw [hpr, div_eq_mul_inv, ← Finset.sum_range_natCast_eq_choose_two,
+    Finset.sum_mul]
+  have key := PFunctor.FreeM.wpFold_lintegral_withPath_le_sum_range (P := spec.toPFunctor)
+    (fun a => OracleSpec.AnswerMeasure.toMeasure (spec := spec) a) oa
+    (fun cursor => decide (LogHasCollision (spec := spec) cursor.trace.toList))
+    (fun i => (i : ℝ≥0∞) * (Fintype.card (spec.Range default) : ℝ≥0∞)⁻¹) (q := n) hbound
+    (decide_eq_false fun ⟨i, _⟩ => i.elim0)
+    (fun a next spine hspine => ?_)
+  · simpa [PFunctor.FreeM.Cursor.trace_ofPath] using key
+  · have hlog : ¬ LogHasCollision (spec := spec) spine.trace.toList := of_decide_eq_false hspine
+    have hint : ∫⁻ b, (if decide (LogHasCollision (spec := spec) (spine.snoc b).trace.toList) =
+          true then 1 else 0) ∂(OracleSpec.AnswerMeasure.toMeasure (spec := spec) a) =
+        Pr{let u ← (liftM (OracleSpec.query a) : OracleComp spec (spec.Range a))}[
+          LogHasCollision (spec := spec) (spine.trace.toList ++ [⟨a, u⟩])] := by
+      rw [ProgramLogic.prEvent_eq_wp_indicator, ProgramLogic.wp_eq_wpFold]
+      change ∫⁻ b, _ ∂_ = ∫⁻ b, _ ∂_
+      refine MeasureTheory.lintegral_congr fun b => ?_
+      simp only [PFunctor.FreeM.Cursor.Spine.trace_snoc, FreeMonoid.toList_mul,
+        decide_eq_true_eq]
+      rfl
+    rw [hint, prEvent_liftM_query_eq_card_div, div_eq_mul_inv]
+    gcongr
+    · exact_mod_cast (card_filter_logHasCollision_append_le _ hlog a).trans
+        (PFunctor.FreeM.Cursor.Spine.length_eq_length_trace spine).ge
+    · exact_mod_cast hrange a
 
 /-- Let `oa` make at most `n` queries in total. Under uniform answers, the log of `oa` has a
 collision with probability at most `n ^ 2 / (2 * |Range default|)`. This is a weaker form of
