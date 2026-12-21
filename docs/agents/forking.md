@@ -132,6 +132,12 @@ a missing call. `contextFork_success_paths` retains the common cursor. The addit
 bound `sum_sq_prEvent_le_contextFork` needs only a cap on the mass of each answer at that
 call. For uniform answers the cap is the reciprocal of the answer count.
 
+For Fiat–Shamir, `runTrace_target_eq_of_mem_contextFork` pulls the fork back through the
+final verification map. At the challenge cursor, the simulator has already chosen the cache
+miss. Its two completions agree on the log through that miss, hence on the selected target.
+For callers starting with two logs, `runTrace_queryLog_take_eq` recovers a cursor from
+their shared prefix.
+
 ## Coordinate-wise forking
 
 The setting is a challenge *vector* `c : ι → S` rather than a single challenge. A set of challenges
