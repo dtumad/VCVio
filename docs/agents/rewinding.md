@@ -94,6 +94,16 @@ from the pool (`Rewinding.thresholdChildren_eq_blockChildren`). The two finders 
 differently, the block finder uniformly over the challenges and the threshold finder by index into
 a pool, and no theorem yet relates their laws.
 
+### Finite challenge vectors
+
+[`SelectedTree`](../../VCVio/CryptoFoundations/Rewinding/SelectedTree.lean) reads a sequence of
+challenges as a PolyFun program. `exists_vecTree_iff_wpFold_toOpSpec` characterizes existence
+of an accepting structured tree for positive thresholds. `find_challenges_bounds` bounds success
+and expected leaf count for `FreeM.find`. It uses the selected-tree program's own semantics.
+Its classical assembly of marked sets gives no distributional identification with the computable
+`thresholdFinder`, whose ordered children are drawn from pools. The reset-policy interface
+still takes an `IsFinder` contract.
+
 ## Bounds against frozen reruns
 
 On a finite set of challenge vectors, a frozen prover determines one random table of complete
