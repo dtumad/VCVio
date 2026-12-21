@@ -98,11 +98,17 @@ a pool, and no theorem yet relates their laws.
 
 [`SelectedTree`](../../VCVio/CryptoFoundations/Rewinding/SelectedTree.lean) reads a sequence of
 challenges as a PolyFun program. `exists_vecTree_iff_wpFold_toOpSpec` characterizes existence
-of an accepting structured tree for positive thresholds. `find_challenges_bounds` bounds success
-and expected leaf count for `FreeM.find`. It uses the selected-tree program's own semantics.
-Its classical assembly of marked sets gives no distributional identification with the computable
-`thresholdFinder`, whose ordered children are drawn from pools. The reset-policy interface
-still takes an `IsFinder` contract.
+of an accepting structured tree for positive thresholds. `findChallenges` runs PolyFun's
+`FreeM.findWith` with the existing duplicate-free `challengePool` and carries a proof of
+acceptance at each selected leaf. The program needs executable finite challenge types and
+leaves requests and uniform draws to a handler. `findChallenges_bounds` bounds success and
+expected leaf visits for positive thresholds under uniform answers. The same bounds hold
+for every selector and matching leaf test (`findWith_challenges_bounds`), including the
+classical selector (`find_challenges_bounds`).
+
+A selected node stores a set of children. The executable `thresholdFinder` stores the children
+in draw order. The bounds do not identify those output laws or give an `IsFinder` contract
+against frozen reruns.
 
 ## Bounds against frozen reruns
 
