@@ -338,25 +338,26 @@ theorem measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad_of_wp_le
       simp
   refine iSup_le fun A => ?_
   have hA (impl : QueryImpl spec (StateT σ (OracleComp spec'))) :
-      𝒟[(simulateQ impl oa).run s₀] A.1 = Pr{let z ← (simulateQ impl oa).run s₀}[z ∈ A.1] := by
-    have h := prEvent_eq_evalDist ((simulateQ impl oa).run s₀) (· ∈ A.1) A.2.mem
+      𝒟[(simulateQ impl oa).run s₀] A.val =
+        Pr{let z ← (simulateQ impl oa).run s₀}[z ∈ A.val] := by
+    have h := prEvent_eq_evalDist ((simulateQ impl oa).run s₀) (· ∈ A.val) A.property.mem
     rw [Set.ofPred_mem_eq] at h
     exact h.symm
   rw [hA impl₁, hA impl₂]
   refine ENNReal.absDiff_le_iff.2 ⟨?_, key _⟩
-  have hc := key fun z => ¬z ∈ A.1
+  have hc := key fun z => ¬z ∈ A.val
   rw [prEvent_not_eq_one_sub, prEvent_not_eq_one_sub] at hc
-  have hfin : 1 - Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.1] ≠ ⊤ :=
+  have hfin : 1 - Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.val] ≠ ⊤ :=
     ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
   refine (ENNReal.add_le_add_iff_right hfin).1 ?_
-  calc Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.1] +
-        (1 - Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.1]) = 1 :=
+  calc Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.val] +
+        (1 - Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.val]) = 1 :=
         add_tsub_cancel_of_le (prEvent_le_one _)
-    _ = Pr{let z ← (simulateQ impl₂ oa).run s₀}[z ∈ A.1] +
-        (1 - Pr{let z ← (simulateQ impl₂ oa).run s₀}[z ∈ A.1]) :=
+    _ = Pr{let z ← (simulateQ impl₂ oa).run s₀}[z ∈ A.val] +
+        (1 - Pr{let z ← (simulateQ impl₂ oa).run s₀}[z ∈ A.val]) :=
         (add_tsub_cancel_of_le (prEvent_le_one _)).symm
-    _ ≤ Pr{let z ← (simulateQ impl₂ oa).run s₀}[z ∈ A.1] +
-        (1 - Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.1] +
+    _ ≤ Pr{let z ← (simulateQ impl₂ oa).run s₀}[z ∈ A.val] +
+        (1 - Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.val] +
           (slack + Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2])) :=
         add_le_add_right hc _
     _ = _ := by ring
