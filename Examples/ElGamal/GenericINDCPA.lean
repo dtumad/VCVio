@@ -6,7 +6,7 @@ Authors: Quang Dao
 
 module
 public import Examples.ElGamal.Generic
-public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.GenericLift
+public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.CutLift
 
 /-! # Generic adversaries in the multi-query ElGamal game
 
@@ -71,20 +71,17 @@ theorem makesAtMostQueries_toAdversary [Field F] [Fintype F] [DecidableEq F] [Sa
     · simp [QueryImpl.add_apply_inr, queryImpl, StateT.run]
     · simp at ht
 
-/-! ## Pausing at a left/right query -/
+/-! ## The step at a cut -/
 
 private abbrev HandlePair := Handle × Handle
 
-private structure SimState where
-  translation : Tbl (fun _ : Unit => Handle)
-  count : ℕ
+private abbrev Translation := Tbl (fun _ : Unit => Handle)
 
-private def translate (z : Handle) (st : SimState) (mm : HandlePair) : HandlePair :=
-  ((st.translation ()).getD mm.1 z, (st.translation ()).getD mm.2 z)
+private def translate (z : Handle) (τ : Translation) (mm : HandlePair) : HandlePair :=
+  ((τ ()).getD mm.1 z, (τ ()).getD mm.2 z)
 
-private def record (st : SimState) (c : HandlePair) : HandlePair × SimState :=
-  (((st.translation ()).length, (st.translation ()).length + 1),
-    { st with translation := append (append st.translation () c.1) () c.2 })
+private def record (τ : Translation) (c : HandlePair) : HandlePair × Translation :=
+  (((τ ()).length, (τ ()).length + 1), append (append τ () c.1) () c.2)
 
 private def encrypt [SampleableType F] (m : Handle) :
     OracleComp (genSpec F groupSig) HandlePair := do
@@ -94,71 +91,59 @@ private def encrypt [SampleableType F] (m : Handle) :
   let c₂ ← (genSpec F groupSig).query (.inl (.add () m pad))
   pure (c₁, c₂)
 
-private def groupStep (z : Handle) (t : Query F groupSig) :
-    StateT SimState (OracleComp (genSpec F groupSig)) ((spec F groupSig).Range t) :=
-  fun st => do
-    let (u, τ) ← (virtualizeImpl (fun _ => z) (.inl t)).run st.translation
-    pure (u, { st with translation := τ })
+/-- The left/right queries of a generic adversary. -/
+private abbrev IsLR (t : (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))).Domain) :
+    Prop :=
+  t matches .inr (.inr _)
 
-@[simps]
-private def suffixImpl [SampleableType F] (z : Handle) :
+/-- Run a generic adversary on private handles: group operations act through the handle
+translation, coins are forwarded, and a left/right query is answered by fresh handles for an
+encryption of its left message if `b` holds and of its right message otherwise. -/
+private def simImpl [SampleableType F] (z : Handle) (b : Bool) :
     QueryImpl (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair)))
-      (StateT SimState (OracleComp (genSpec F groupSig))) where
+      (StateT Translation (OracleComp (genSpec F groupSig))) where
   toFun
-  | .inl t => groupStep z t
-  | .inr (.inl n) => fun st => do
+  | .inl t => virtualizeImpl (fun _ => z) (.inl t)
+  | .inr (.inl n) => fun τ => do
       let u ← (genSpec F groupSig).query (.inr n)
-      pure (u, st)
-  | .inr (.inr mm) => fun st => do
-      let c ← encrypt (F := F) (translate z st mm).2
-      pure (record { st with count := st.count + 1 } c)
+      pure (u, τ)
+  | .inr (.inr mm) => fun τ => do
+      let c ← encrypt (F := F) (if b then (translate z τ mm).1 else (translate z τ mm).2)
+      pure (record τ c)
 
-private inductive PrefixResult (F : Type)
-  | done (b : Bool)
-  | paused (mm : HandlePair) (cont : HandlePair → GenericAdversary F)
+/-- The message pair of a left/right query at the head of a computation, and zero handles for any
+other computation. -/
+private def headPair : GenericAdversary F → HandlePair :=
+  OracleComp.construct (C := fun _ => HandlePair) (fun _ => (0, 0))
+    (fun t _ _ => match t with
+      | .inr (.inr mm) => mm
+      | _ => (0, 0))
 
-private def runPrefix [SampleableType F] (z : Handle) (k : ℕ) :
-    GenericAdversary F → StateT SimState (OracleComp (genSpec F groupSig)) (PrefixResult F) :=
-  OracleComp.construct
-    (C := fun _ => StateT SimState (OracleComp (genSpec F groupSig)) (PrefixResult F))
-    (fun b => pure (.done b))
-    (fun t cont rec => match t with
-      | .inl t => do rec (← groupStep z t)
-      | .inr (.inl n) => do
-          let u ← (genSpec F groupSig).query (.inr n)
-          rec u
-      | .inr (.inr mm) => fun st =>
-          if st.count < k then do
-            let c ← encrypt (F := F) (translate z st mm).1
-            let (cc, st') := record { st with count := st.count + 1 } c
-            rec cc st'
-          else
-            pure (.paused (translate z st mm) cont, st))
+/-- What is left of a computation with a left/right query at its head once that query is answered
+by `cc`. Any other computation is unchanged. -/
+private def afterHead (cc : HandlePair) : GenericAdversary F → GenericAdversary F :=
+  OracleComp.construct (C := fun _ => GenericAdversary F) pure
+    (fun t oa _ => match t, oa with
+      | .inr (.inr _), oa => oa cc
+      | t, oa => (liftM (OracleSpec.query t) >>= oa :
+          OracleComp (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))) Bool))
 
-private inductive StepState (F : Type)
-  | done (b : Bool)
-  | paused (z : Handle) (st : SimState) (cont : HandlePair → GenericAdversary F)
-
-/-- Extract a generic one-time adversary at the `k`-th left/right query. The prefix answers the
-first `k` queries by encrypting their left messages, and the suffix answers the later queries by
-encrypting their right messages. A private handle translation hides intermediate encryption
-values and supplies zero for invalid handles. The paused continuation receives fresh virtual
-ciphertext handles. -/
+/-- The generic one-time adversary at left/right query `k`. It cuts the adversary before that
+query (`OracleComp.cutAt`) and runs the cut on private handles, answering left/right queries by
+encryptions of their left messages. It submits the translated message pair of the query at the
+cut, if there is one, and runs what is left on fresh ciphertext handles, answering later
+left/right queries by encryptions of their right messages. The private translation hides
+intermediate encryption values and supplies zero for invalid handles. -/
 def step [Zero F] [SampleableType F] (A : GenericAdversary F) (k : ℕ) :
     GenericOneTimeAdversary F where
-  State := StepState F
+  State := Handle × (GenericAdversary F × Tbl (fun _ : Unit => Handle))
   chooseMessages := do
     let z ← (genSpec F groupSig).query (.inl (.smul () 0 0))
-    let (res, st) ← (runPrefix z k A).run ⟨fun _ => [0, 1], 0⟩
-    match res with
-    | .done b => pure (0, 0, .done b)
-    | .paused mm cont => pure (mm.1, mm.2, .paused z st cont)
-  distinguish state a b := do
-    match state with
-    | .done guess => pure guess
-    | .paused z st cont =>
-        let (cc, st') := record { st with count := st.count + 1 } (a, b)
-        (simulateQ (suffixImpl z) (cont cc)).run' st'
+    let r ← (simulateQ (simImpl z true) (cutAt IsLR k A)).run fun _ => [0, 1]
+    pure ((translate z r.2 (headPair r.1)).1, (translate z r.2 (headPair r.1)).2, z, r)
+  distinguish state a b :=
+    (simulateQ (simImpl state.1 false)
+      (afterHead (record state.2.2 (a, b)).1 state.2.1)).run' (record state.2.2 (a, b)).2
 
 private theorem encrypt_bound [SampleableType F] (m : Handle) :
     IsQueryBoundP (encrypt (F := F) m) (fun i => isGroupOp i = true) 3 := by
@@ -177,120 +162,55 @@ private theorem encrypt_bound [SampleableType F] (m : Handle) :
   erw [isQueryBoundP_query_bind_iff]
   exact ⟨Or.inr (by simp [isGroupOp]), fun _ => isQueryBoundP_pure _ _ _⟩
 
-private theorem groupStep_bound (z : Handle) (t : Query F groupSig) (st : SimState) :
-    IsQueryBoundP ((groupStep z t).run st) (fun i => isGroupOp i = true)
+private theorem groupStep_bound [SampleableType F] (z : Handle) (b : Bool)
+    (t : Query F groupSig) (τ : Translation) :
+    IsQueryBoundP ((simImpl z b (.inl t)).run τ) (fun i => isGroupOp i = true)
       (if t.isOp then 1 else 0) := by
-  cases t <;> simp [groupStep, virtualizeImpl, StateT.run, isGroupOp, Query.isOp]
+  change IsQueryBoundP ((virtualizeImpl (fun _ => z) (.inl t)).run τ) _ _
+  cases t <;> simp [virtualizeImpl, StateT.run, isGroupOp, Query.isOp]
 
-private theorem suffix_bound [SampleableType F] (z : Handle) (A : GenericAdversary F)
-    (qₒ q : ℕ) (hₒ : IsQueryBoundP A (fun i => isGroupOp i = true) qₒ)
-    (hq : IsQueryBoundP A (· matches .inr (.inr _)) q) (st : SimState) :
-    IsQueryBoundP ((simulateQ (suffixImpl z) A).run st)
-      (fun i => isGroupOp i = true) (qₒ + 3 * q) := by
-  induction A using OracleComp.inductionOn generalizing qₒ q st with
-  | pure b => simp
+private theorem sim_bound [SampleableType F] (z : Handle) (b : Bool) {α : Type}
+    (B : OracleComp (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))) α) (qₒ q : ℕ)
+    (hₒ : IsQueryBoundP B (fun i => isGroupOp i = true) qₒ)
+    (hq : IsQueryBoundP B (· matches .inr (.inr _)) q) (τ : Translation) :
+    IsQueryBoundP ((simulateQ (simImpl z b) B).run τ) (fun i => isGroupOp i = true)
+      (qₒ + 3 * q) := by
+  induction B using OracleComp.inductionOn generalizing qₒ q τ with
+  | pure a => simp
   | query_bind t cont ih =>
     rw [isQueryBoundP_query_bind_iff] at hₒ hq
     rw [simulateQ_query_bind, StateT.run_bind]
     rcases t with t | (n | mm)
-    · change IsQueryBoundP ((groupStep z t).run st >>= fun r =>
-        (simulateQ (suffixImpl z) (cont r.1)).run r.2) _ _
-      have hb := isQueryBoundP_bind (groupStep_bound z t st)
+    · have hb := isQueryBoundP_bind (groupStep_bound z b t τ)
         (fun r _ => ih r.1 _ _ (hₒ.2 r.1) (hq.2 r.1) r.2)
       exact hb.mono (by simp only [isGroupOp] at *; split <;> grind)
     · change IsQueryBoundP (liftM ((genSpec F groupSig).query (.inr n)) >>= fun u =>
-        (simulateQ (suffixImpl z) (cont u)).run st) _ _
+        (simulateQ (simImpl z b) (cont u)).run τ) _ _
       rw [isQueryBoundP_query_bind_iff]
       refine ⟨Or.inl (by simp [isGroupOp]), fun u => ?_⟩
-      exact ih u _ _ (hₒ.2 u) (hq.2 u) st
+      exact ih u _ _ (hₒ.2 u) (hq.2 u) τ
     · change IsQueryBoundP
         ((do
-          let c ← encrypt (F := F) (translate z st mm).2
-          pure (record { st with count := st.count + 1 } c)) >>= fun r =>
-            (simulateQ (suffixImpl z) (cont r.1)).run r.2) _ _
+          let c ← encrypt (F := F) (if b then (translate z τ mm).1 else (translate z τ mm).2)
+          pure (record τ c)) >>= fun r => (simulateQ (simImpl z b) (cont r.1)).run r.2) _ _
       have hpos : 0 < q := by simpa using hq.1
       simp only [bind_assoc, pure_bind]
       exact (isQueryBoundP_bind (encrypt_bound _) fun c _ =>
         ih _ _ _ (hₒ.2 _) (hq.2 _) _).mono (by simp [isGroupOp]; omega)
 
-private theorem groupStep_count (z : Handle) (t : Query F groupSig) (st : SimState)
-    (r : (spec F groupSig).Range t × SimState)
-    (hr : r ∈ support ((groupStep z t).run st)) : r.2.count = st.count := by
-  simp only [groupStep, StateT.run, mem_support_bind_iff, mem_support_pure_iff] at hr
-  obtain ⟨u, _, rfl⟩ := hr
-  rfl
-
-private theorem prefix_bound [SampleableType F] (z : Handle) (k : ℕ)
-    (A : GenericAdversary F) (qₒ : ℕ)
-    (hₒ : IsQueryBoundP A (fun i => isGroupOp i = true) qₒ) (st : SimState) :
-    IsQueryBoundP ((runPrefix z k A).run st)
-      (fun i => isGroupOp i = true) (qₒ + 3 * (k - st.count)) := by
-  induction A using OracleComp.inductionOn generalizing qₒ st with
-  | pure b => exact isQueryBoundP_pure _ _ _
-  | query_bind t cont ih =>
-    rw [isQueryBoundP_query_bind_iff] at hₒ
-    rcases t with t | (n | mm)
-    · change IsQueryBoundP ((groupStep z t).run st >>= fun r =>
-        (runPrefix z k (cont r.1)).run r.2) _ _
-      refine (isQueryBoundP_bind (m :=
-        (if isGroupOp (.inl t : (spec F groupSig +
-          (unifSpec + (HandlePair →ₒ HandlePair))).Domain) = true then qₒ - 1 else qₒ) +
-          3 * (k - st.count)) (groupStep_bound z t st) (fun r hr => ?_)).mono ?_
-      · have hb := ih r.1 _ (hₒ.2 r.1) r.2
-        rwa [groupStep_count z t st r hr] at hb
-      · simp only [isGroupOp] at *
-        split <;> grind
-    · change IsQueryBoundP (liftM ((genSpec F groupSig).query (.inr n)) >>= fun u =>
-        (runPrefix z k (cont u)).run st) _ _
-      rw [isQueryBoundP_query_bind_iff]
-      exact ⟨Or.inl (by simp [isGroupOp]), fun u => ih u _ (hₒ.2 u) st⟩
-    · simp only [runPrefix, construct_query_bind, StateT.run]
-      split
-      · rename_i hlt
-        refine (isQueryBoundP_bind (m := qₒ + 3 * (k - (st.count + 1)))
-          (encrypt_bound _) (fun c _ => ih _ _ (hₒ.2 _) _)).mono ?_
-        omega
-      · exact isQueryBoundP_pure _ _ _
-
-private def PrefixResult.Bounded
-    (p : (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))).Domain → Prop)
-    [DecidablePred p] (n : ℕ) : PrefixResult F → Prop
-  | .done _ => True
-  | .paused _ cont => ∀ c, IsQueryBoundP (cont c) p n
-
-private theorem prefix_bounded [SampleableType F] (z : Handle) (k : ℕ)
-    (p : (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))).Domain → Prop)
-    [DecidablePred p] (A : GenericAdversary F) (n : ℕ) (h : IsQueryBoundP A p n)
-    (st : SimState) (r : PrefixResult F × SimState)
-    (hr : r ∈ support ((runPrefix z k A).run st)) : r.1.Bounded p n := by
-  induction A using OracleComp.inductionOn generalizing st r with
-  | pure b =>
-      change r ∈ support (pure (.done b, st) : OracleComp (genSpec F groupSig) _) at hr
-      rw [mem_support_pure_iff] at hr
-      subst r
-      trivial
-  | query_bind t cont ih =>
-      rw [isQueryBoundP_query_bind_iff] at h
-      have hc u : IsQueryBoundP (cont u) p n := (h.2 u).mono (by split <;> omega)
-      rcases t with t | (j | mm)
-      · change r ∈ support ((groupStep z t).run st >>= fun u =>
-          (runPrefix z k (cont u.1)).run u.2) at hr
-        rw [mem_support_bind_iff] at hr
-        obtain ⟨u, _, hu⟩ := hr
-        exact ih u.1 (hc u.1) u.2 r hu
-      · change r ∈ support (liftM ((genSpec F groupSig).query (.inr j)) >>= fun u =>
-          (runPrefix z k (cont u)).run st) at hr
-        rw [mem_support_bind_iff] at hr
-        obtain ⟨u, _, hu⟩ := hr
-        exact ih u (hc u) st r hu
-      · simp only [runPrefix, construct_query_bind, StateT.run] at hr
-        split at hr
-        · rw [mem_support_bind_iff] at hr
-          obtain ⟨c, _, hr⟩ := hr
-          exact ih _ (hc _) _ r hr
-        · rw [mem_support_pure_iff] at hr
-          subst r
-          exact hc
+/-- Answering the head left/right query keeps every query bound. -/
+private theorem isQueryBoundP_afterHead (cc : HandlePair)
+    {p : (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))).Domain → Prop}
+    [DecidablePred p] {rest : GenericAdversary F} {n : ℕ} (h : IsQueryBoundP rest p n) :
+    IsQueryBoundP (afterHead cc rest) p n := by
+  induction rest using OracleComp.inductionOn with
+  | pure b => exact h
+  | query_bind t ob _ =>
+      rcases t with t | (u | mm)
+      · exact h
+      · exact h
+      · rw [isQueryBoundP_query_bind_iff] at h
+        exact (h.2 cc).mono (by split <;> omega)
 
 /-- Message selection uses at most the original operation budget plus three operations per
 preceding left/right query and one operation to create a private zero handle. For `k < q` this
@@ -302,16 +222,14 @@ theorem isQueryBoundP_step_chooseMessages [Zero F] [SampleableType F]
   change IsQueryBoundP (liftM ((genSpec F groupSig).query (.inl (.smul () 0 0))) >>= _) _ _
   erw [isQueryBoundP_query_bind_iff]
   refine ⟨Or.inr (by omega), fun z => ?_⟩
-  refine (isQueryBoundP_bind (prefix_bound z k A qₒ hₒ ⟨fun _ => [0, 1], 0⟩)
-    (m := 0) ?_).mono ?_
-  · rintro ⟨res, st⟩ _
-    cases res <;> exact isQueryBoundP_pure _ _ _
-  · simp [isGroupOp]
-    omega
+  refine (isQueryBoundP_bind (sim_bound z true _ qₒ k (isQueryBoundP_cutAt hₒ IsLR k)
+    (isQueryBoundP_cutAt_self IsLR k A) _) (m := 0) fun _ _ => isQueryBoundP_pure _ _ _).mono ?_
+  simp [isGroupOp]
+  omega
 
-/-- Every reachable paused continuation retains the original operation and left/right bounds.
-Consequently the second phase uses at most `qₒ + 3 * q` group operations, for any challenge
-handles, without a budget hypothesis on unreachable states. -/
+/-- What is left of the adversary at a reachable cut retains the original operation and
+left/right bounds. Consequently the second phase uses at most `qₒ + 3 * q` group operations, for
+any challenge handles, without a budget hypothesis on unreachable states. -/
 theorem isQueryBoundP_step_distinguish [Zero F] [SampleableType F]
     (A : GenericAdversary F) (qₒ q k : ℕ)
     (hₒ : IsQueryBoundP A (fun i => isGroupOp i = true) qₒ)
@@ -324,18 +242,13 @@ theorem isQueryBoundP_step_distinguish [Zero F] [SampleableType F]
   erw [mem_support_bind_iff] at hout
   obtain ⟨z, _, hout⟩ := hout
   erw [mem_support_bind_iff] at hout
-  obtain ⟨⟨res, st⟩, hs, hout⟩ := hout
-  have ho' := prefix_bounded z k _ A qₒ hₒ _ (res, st) hs
-  have hq' := prefix_bounded z k _ A q hq _ (res, st) hs
-  cases res with
-  | done guess =>
-      erw [mem_support_pure_iff] at hout
-      subst out
-      exact isQueryBoundP_pure _ _ _
-  | paused mm cont =>
-      erw [mem_support_pure_iff] at hout
-      subst out
-      exact (isQueryBoundP_map_iff _ _ _).2 (suffix_bound z _ qₒ q (ho' _) (hq' _) _)
+  obtain ⟨r, hr, hout⟩ := hout
+  erw [mem_support_pure_iff] at hout
+  subst out
+  have hc := mem_support_of_mem_support_simulateQ_run _ _ _ hr
+  exact (isQueryBoundP_map_iff _ _ _).2 (sim_bound z false _ qₒ q
+    (isQueryBoundP_afterHead _ (isQueryBoundP_of_mem_support_cutAt hₒ hc))
+    (isQueryBoundP_afterHead _ (isQueryBoundP_of_mem_support_cutAt hq hc)) _)
 
 /-- The extracted generic one-time adversary has unconditional advantage at most twice the
 quadratic generic DDH bound. Each phase uses `qₒ + 3 * q` operations; the DDH reduction and its
@@ -357,203 +270,69 @@ theorem oneTimeAdvantage_step_toOneTime_le [Field F] [Fintype F] [DecidableEq F]
 private def readPair [Zero G] (tbl : Tbl (fun _ : Unit => G)) (p : HandlePair) : G × G :=
   (lookup tbl () p.1, lookup tbl () p.2)
 
-/-! ## Splitting the real hybrid execution -/
+/-- The handle pair and table after a ciphertext is appended to the table. -/
+private def realRecord (T : Tbl (fun _ : Unit => G)) (c : G × G) :
+    HandlePair × Tbl (fun _ : Unit => G) :=
+  (((T ()).length, (T ()).length + 1), append (append T () c.1) () c.2)
 
-private structure RealState (G : Type) where
-  table : Tbl (fun _ : Unit => G)
-  count : ℕ
-
-private def realRecord (st : RealState G) (c : G × G) : HandlePair × RealState G :=
-  (((st.table ()).length, (st.table ()).length + 1),
-    { st with table := append (append st.table () c.1) () c.2 })
-
-private def realGroup [Field F] [AddCommGroup G] [Module F G] [DecidableEq G]
-    (t : Query F groupSig) (st : RealState G) :
-    (spec F groupSig).Range t × RealState G :=
-  let r := (impl (Model.group G) (fun _ => id) Id t).run st.table
-  (r.1, { st with table := r.2 })
-
-private inductive RealPrefixResult (F G : Type)
-  | done (b : Bool)
-  | paused (mm : G × G) (cont : HandlePair → GenericAdversary F)
+/-! ## The real handler -/
 
 section RealExecution
 
 variable [Field F] [Fintype F] [DecidableEq F] [SampleableType F]
   [AddCommGroup G] [Module F G] [SampleableType G] [DecidableEq G]
 
-private def realRun (gen pk : G) (n : ℕ) : GenericAdversary F → RealState G → ProbComp Bool :=
-  OracleComp.construct
-    (C := fun _ => RealState G → ProbComp Bool)
-    (fun b _ => pure b)
-    (fun t _ rec => match t with
-      | .inl t => fun st =>
-          let r := realGroup t st
-          rec r.1 r.2
-      | .inr (.inl u) => fun st => do
-          let v ← unifSpec.query u
-          rec v st
-      | .inr (.inr mm) => fun st => do
-          let c ← (elGamalAsymmEnc F G gen).encrypt pk
-            (if st.count < n then (readPair st.table mm).1 else (readPair st.table mm).2)
-          let r := realRecord { st with count := st.count + 1 } c
-          rec r.1 r.2)
+/-- The handler through which `toAdversary` runs a generic adversary: group operations act on the
+table, and coins and left/right queries go to the IND-CPA oracles. -/
+private abbrev realImpl (gen : G) :
+    QueryImpl (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair)))
+      (StateT (Tbl (fun _ : Unit => G))
+        (OracleComp (elGamalAsymmEnc F G gen).IND_CPA_oracleSpec)) :=
+  impl (Model.group (F := F) G) (fun _ => id)
+    (OracleComp (elGamalAsymmEnc F G gen).IND_CPA_oracleSpec) + queryImpl (F := F) gen
 
-private def realPrefix (gen pk : G) (k : ℕ) :
-    GenericAdversary F → RealState G → ProbComp (RealPrefixResult F G × RealState G) :=
-  OracleComp.construct
-    (C := fun _ => RealState G → ProbComp (RealPrefixResult F G × RealState G))
-    (fun b st => pure (.done b, st))
-    (fun t cont rec => match t with
-      | .inl t => fun st =>
-          let r := realGroup t st
-          rec r.1 r.2
-      | .inr (.inl u) => fun st => do
-          let v ← unifSpec.query u
-          rec v st
-      | .inr (.inr mm) => fun st =>
-          if st.count < k then do
-            let c ← (elGamalAsymmEnc F G gen).encrypt pk (readPair st.table mm).1
-            let r := realRecord { st with count := st.count + 1 } c
-            rec r.1 r.2
-          else pure (.paused (readPair st.table mm) cont, st))
+private theorem realImpl_run_group (gen : G) (t : Query F groupSig)
+    (T : Tbl (fun _ : Unit => G)) :
+    (realImpl (F := F) gen (.inl t)).run T =
+      pure ((impl (Model.group (F := F) G) (fun _ => id) Id t).run T) := by
+  cases t <;> rfl
 
-private theorem realRun_lr (gen pk : G) (n : ℕ) (mm : HandlePair)
-    (cont : HandlePair → GenericAdversary F) (st : RealState G) :
-    realRun gen pk n
-      (liftM ((spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))).query
-        (.inr (.inr mm))) >>= cont :
-        OracleComp (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))) Bool) st =
-      (do
-        let c ← (elGamalAsymmEnc F G gen).encrypt pk
-          (if st.count < n then (readPair st.table mm).1 else (readPair st.table mm).2)
-        let s := realRecord { st with count := st.count + 1 } c
-        realRun gen pk n (cont s.1) s.2) := by
-  simp only [realRun, construct_query_bind]
+private theorem realImpl_run_coin (gen : G) (u : ℕ) (T : Tbl (fun _ : Unit => G)) :
+    (realImpl (F := F) gen (.inr (.inl u))).run T =
+      liftM ((elGamalAsymmEnc F G gen).IND_CPA_oracleSpec.query (.inl u)) >>= fun v =>
+        pure (v, T) :=
+  rfl
 
-private theorem realPrefix_lr (gen pk : G) (k : ℕ) (mm : HandlePair)
-    (cont : HandlePair → GenericAdversary F) (st : RealState G) :
-    realPrefix gen pk k
-      (liftM ((spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))).query
-        (.inr (.inr mm))) >>= cont :
-        OracleComp (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))) Bool) st =
-      (if st.count < k then do
-        let c ← (elGamalAsymmEnc F G gen).encrypt pk (readPair st.table mm).1
-        let s := realRecord { st with count := st.count + 1 } c
-        realPrefix gen pk k (cont s.1) s.2
-      else pure (.paused (readPair st.table mm) cont, st)) := by
-  simp only [realPrefix, construct_query_bind]
+private theorem realImpl_run_lr (gen : G) (mm : HandlePair) (T : Tbl (fun _ : Unit => G)) :
+    (realImpl (F := F) gen (.inr (.inr mm))).run T =
+      liftM ((elGamalAsymmEnc F G gen).IND_CPA_oracleSpec.query (.inr (readPair T mm))) >>=
+        fun c => pure (realRecord T c) :=
+  rfl
 
-private theorem realRun_eq_hybrid (gen pk : G) (n : ℕ) (A : GenericAdversary F)
-    (st : RealState G) :
-    realRun gen pk n A st =
-      Prod.fst <$> ((simulateQ ((elGamalAsymmEnc F G gen).IND_CPA_hybridQueryImpl pk n)
-        (run (Model.group G) (fun _ => id) (queryImpl (F := F) gen) A st.table)).run'
-          st.count) := by
-  induction A using OracleComp.inductionOn generalizing st with
-  | pure b => rfl
-  | query_bind t cont ih =>
-      rcases t with t | (u | mm)
-      · cases t <;> exact ih _ _
-      · have hr : run (Model.group G) (fun _ => id) (queryImpl (F := F) gen)
-            (liftM ((spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))).query
-              (.inr (.inl u))) >>= cont) st.table =
-            (do
-              let v ← liftM ((elGamalAsymmEnc F G gen).IND_CPA_oracleSpec.query (.inl u))
-              run (Model.group G) (fun _ => id) (queryImpl (F := F) gen) (cont v) st.table) := by
-          simp only [run, simulateQ_query_bind, StateT.run_bind]
-          change ((liftM ((elGamalAsymmEnc F G gen).IND_CPA_oracleSpec.query (.inl u)) >>=
-            fun v => pure (v, st.table)) >>= _) = _
-          erw [bind_assoc]
-        rw [hr, simulateQ_query_bind, StateT.run'_eq, StateT.run_bind]
-        simp only [OracleQuery.input_query, OracleQuery.cont_query, liftM, monadLift_self,
-          id_eq, AsymmEncAlg.IND_CPA_hybridQueryImpl_run_inl, bind_map_left, map_bind]
-        change (liftM (unifSpec.query u) >>= fun v => realRun gen pk n (cont v) st) = _
-        refine bind_congr fun v => ?_
-        rw [ih v st, StateT.run'_eq]
-      · have hr : run (Model.group G) (fun _ => id) (queryImpl (F := F) gen)
-            (liftM ((spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))).query
-              (.inr (.inr mm))) >>= cont) st.table =
-            (do
-              let c ← liftM ((elGamalAsymmEnc F G gen).IND_CPA_oracleSpec.query
-                (.inr (readPair st.table mm)))
-              run (Model.group G) (fun _ => id) (queryImpl (F := F) gen)
-                (cont (realRecord st c).1) (realRecord st c).2.table) := by
-          simp only [run, simulateQ_query_bind, StateT.run_bind]
-          change ((liftM ((elGamalAsymmEnc F G gen).IND_CPA_oracleSpec.query
-            (.inr (readPair st.table mm))) >>= fun c =>
-              pure ((realRecord st c).1, (realRecord st c).2.table)) >>= _) = _
-          erw [bind_assoc]
-        rw [hr, simulateQ_query_bind, StateT.run'_eq, StateT.run_bind, realRun_lr]
-        simp only [OracleQuery.input_query, OracleQuery.cont_query, liftM, monadLift_self,
-          id_eq, AsymmEncAlg.IND_CPA_hybridQueryImpl_run_inr, bind_map_left, map_bind]
-        refine bind_congr fun c => ?_
-        rw [ih _ _, StateT.run'_eq]
-        rfl
+/-- Forwarding a left/right query makes one challenge query. -/
+private theorem callsExactlyP_realImpl_run_lr (gen : G) (mm : HandlePair)
+    (T : Tbl (fun _ : Unit => G)) :
+    ((realImpl (F := F) gen (.inr (.inr mm))).run T).CallsExactlyP
+      (AsymmEncAlg.IND_CPA_isChallenge (M := G)) 1 := by
+  rw [realImpl_run_lr]
+  exact callsExactlyP_query_bind_of_pos (spec := (elGamalAsymmEnc F G gen).IND_CPA_oracleSpec)
+    (p := AsymmEncAlg.IND_CPA_isChallenge) (t := Sum.inr (readPair T mm)) rfl
+    fun _ => callsExactlyP_pure _ _
 
-private theorem realRun_above (gen pk : G) (k n : ℕ) (A : GenericAdversary F)
-    (st : RealState G) (hk : k ≤ st.count) (hn : n ≤ st.count) :
-    realRun gen pk k A st = realRun gen pk n A st := by
-  induction A using OracleComp.inductionOn generalizing st with
-  | pure b => rfl
-  | query_bind t cont ih =>
-      rcases t with t | (u | mm)
-      · exact ih _ _ hk hn
-      · change (liftM (unifSpec.query u) >>= fun v => realRun gen pk k (cont v) st) =
-          (liftM (unifSpec.query u) >>= fun v => realRun gen pk n (cont v) st)
-        congr 1
-        funext v
-        exact ih v st hk hn
-      · rw [realRun_lr, realRun_lr]
-        simp only [show ¬st.count < k by omega, show ¬st.count < n by omega, ↓reduceIte]
-        congr 1
-        funext c
-        exact ih _ _ (by dsimp [realRecord]; omega) (by dsimp [realRecord]; omega)
-
-private def realResume (gen pk : G) (k : ℕ) (branch : Bool)
-    (r : RealPrefixResult F G × RealState G) : ProbComp Bool :=
-  match r.1 with
-  | .done b => pure b
-  | .paused mm cont => do
-      let c ← (elGamalAsymmEnc F G gen).encrypt pk (if branch then mm.1 else mm.2)
-      let s := realRecord { r.2 with count := r.2.count + 1 } c
-      realRun gen pk k (cont s.1) s.2
-
-private theorem realPrefix_resume (gen pk : G) (k : ℕ) (branch : Bool)
-    (A : GenericAdversary F) (st : RealState G) (hst : st.count ≤ k) :
-    (realPrefix gen pk k A st >>= realResume gen pk k branch) =
-      realRun gen pk (if branch then k + 1 else k) A st := by
-  induction A using OracleComp.inductionOn generalizing st with
-  | pure b => rfl
-  | query_bind t cont ih =>
-      rcases t with t | (u | mm)
-      · exact ih _ _ hst
-      · change ((liftM (unifSpec.query u) >>= fun v => realPrefix gen pk k (cont v) st) >>=
-          realResume gen pk k branch) =
-          (liftM (unifSpec.query u) >>= fun v =>
-            realRun gen pk (if branch then k + 1 else k) (cont v) st)
-        rw [bind_assoc]
-        congr 1
-        funext v
-        exact ih v st hst
-      · rw [realPrefix_lr, realRun_lr]
-        by_cases hlt : st.count < k
-        · have hb : st.count < (if branch then k + 1 else k) := by
-            cases branch <;> simp_all
-          simp only [hlt, hb, ↓reduceIte, bind_assoc]
-          congr 1
-          funext c
-          exact ih _ _ (by dsimp [realRecord]; omega)
-        · have he : st.count = k := by omega
-          simp only [hlt, ↓reduceIte, pure_bind, realResume]
-          have hb : (if st.count < (if branch then k + 1 else k)
-              then (readPair st.table mm).1 else (readPair st.table mm).2) =
-              (if branch then (readPair st.table mm).1 else (readPair st.table mm).2) := by
-            cases branch <;> simp [he]
-          rw [hb]
-          congr 1
-          funext c
-          apply realRun_above <;> dsimp [realRecord] <;> cases branch <;> simp_all
+/-- The real handler makes one challenge query for each left/right query and none for the
+others. -/
+private theorem callsExactlyP_realImpl_run (gen : G)
+    (t : (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))).Domain)
+    (T : Tbl (fun _ : Unit => G)) :
+    ((realImpl (F := F) gen t).run T).CallsExactlyP (AsymmEncAlg.IND_CPA_isChallenge (M := G))
+      (if IsLR t then 1 else 0) := by
+  rcases t with t | (u | mm)
+  · rw [realImpl_run_group]
+    exact callsExactlyP_pure _ _
+  · rw [realImpl_run_coin]
+    exact callsExactlyP_query_bind_of_not (spec := (elGamalAsymmEnc F G gen).IND_CPA_oracleSpec)
+      (t := Sum.inl u) Bool.false_ne_true fun _ => callsExactlyP_pure _ _
+  · exact callsExactlyP_realImpl_run_lr gen mm T
 
 end RealExecution
 
@@ -562,12 +341,9 @@ end RealExecution
 private def ValidPair (T : Tbl (fun _ : Unit => G)) (p : HandlePair) : Prop :=
   p.1 < (T ()).length ∧ p.2 < (T ()).length
 
-private def readState [Zero G] (st : SimState) (T : Tbl (fun _ : Unit => G)) : RealState G :=
-  ⟨readBack st.translation T, st.count⟩
-
-private structure SimInv [Zero G] (gen pk : G) (z : Handle) (st : SimState)
+private structure SimInv [Zero G] (gen pk : G) (z : Handle) (τ : Translation)
     (T : Tbl (fun _ : Unit => G)) : Prop where
-  wf : WellFormed (fun _ => z) st.translation T
+  wf : WellFormed (fun _ => z) τ T
   keyLen : 1 < (T ()).length
   generator : lookup T () 0 = gen
   publicKey : lookup T () 1 = pk
@@ -576,9 +352,9 @@ private theorem ValidPair.mono {T T' : Tbl (fun _ : Unit => G)} {p : HandlePair}
     (h : ValidPair T p) (hp : T () <+: T' ()) : ValidPair T' p :=
   ⟨lt_of_lt_of_le h.1 hp.length_le, lt_of_lt_of_le h.2 hp.length_le⟩
 
-private theorem SimInv.mono [Zero G] {gen pk : G} {z : Handle} {st : SimState}
-    {T T' : Tbl (fun _ : Unit => G)} (h : SimInv gen pk z st T)
-    (hp : T () <+: T' ()) : SimInv gen pk z st T' := by
+private theorem SimInv.mono [Zero G] {gen pk : G} {z : Handle} {τ : Translation}
+    {T T' : Tbl (fun _ : Unit => G)} (h : SimInv gen pk z τ T)
+    (hp : T () <+: T' ()) : SimInv gen pk z τ T' := by
   refine ⟨?_, lt_of_lt_of_le h.keyLen hp.length_le, ?_, ?_⟩
   · intro u
     cases u
@@ -588,51 +364,48 @@ private theorem SimInv.mono [Zero G] {gen pk : G} {z : Handle} {st : SimState}
   · exact (lookup_eq_of_prefix () hp 0 (lt_trans Nat.zero_lt_one h.keyLen)).trans h.generator
   · exact (lookup_eq_of_prefix () hp 1 h.keyLen).trans h.publicKey
 
-private theorem readState_prefix [Zero G]
-    {gen pk : G} {z : Handle} {st : SimState} {T T' : Tbl (fun _ : Unit => G)}
-    (h : SimInv gen pk z st T) (hp : T () <+: T' ()) : readState st T' = readState st T := by
-  have ht : readBack st.translation T' = readBack st.translation T := by
-    funext u
-    cases u
-    apply List.map_congr_left
-    intro a ha
-    exact lookup_eq_of_prefix () hp a ((h.wf ()).1 a ha)
-  unfold readState
-  rw [ht]
-
-private theorem translate_valid [Zero G] {z : Handle} {st : SimState}
-    {T : Tbl (fun _ : Unit => G)} (h : WellFormed (fun _ => z) st.translation T)
-    (mm : HandlePair) : ValidPair T (translate z st mm) := by
-  have hb (a : Handle) : (st.translation ()).getD a z < (T ()).length := by
-    by_cases ha : a < (st.translation ()).length
+private theorem translate_valid [Zero G] {z : Handle} {τ : Translation}
+    {T : Tbl (fun _ : Unit => G)} (h : WellFormed (fun _ => z) τ T)
+    (mm : HandlePair) : ValidPair T (translate z τ mm) := by
+  have hb (a : Handle) : (τ ()).getD a z < (T ()).length := by
+    by_cases ha : a < (τ ()).length
     · simpa [List.getD_eq_getElem?_getD, ha] using
         (h ()).1 _ (List.getElem_mem ha)
     · simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_none (Nat.le_of_not_gt ha)] using
           (h ()).2.1
   exact ⟨hb mm.1, hb mm.2⟩
 
-private theorem translate_read [Zero G] {z : Handle} {st : SimState}
-    {T : Tbl (fun _ : Unit => G)} (h : WellFormed (fun _ => z) st.translation T)
+private theorem translate_read [Zero G] {z : Handle} {τ : Translation}
+    {T : Tbl (fun _ : Unit => G)} (h : WellFormed (fun _ => z) τ T)
     (mm : HandlePair) :
-    readPair T (translate z st mm) = readPair (readBack st.translation T) mm := by
-  exact Prod.ext (lookup_readBack (z := fun _ => z) () (h ()).2.2 mm.1).symm
+    readPair T (translate z τ mm) = readPair (readBack τ T) mm :=
+  Prod.ext (lookup_readBack (z := fun _ => z) () (h ()).2.2 mm.1).symm
     (lookup_readBack (z := fun _ => z) () (h ()).2.2 mm.2).symm
 
-private theorem record_read [Zero G] (st : SimState) (T : Tbl (fun _ : Unit => G))
-    (c : HandlePair) :
-    ((record st c).1, readState (record st c).2 T) =
-      realRecord (readState st T) (readPair T c) := by
-  apply Prod.ext
-  · simp [record, readState, realRecord, readBack]
-  · change RealState.mk _ _ = RealState.mk _ _
-    congr 1
-    funext u
-    cases u
-    simp [record, readState, readPair, readBack, append]
+/-- The handle that a simulated left/right query encrypts is in range, and it stores the message
+that the real handler encrypts. -/
+private theorem translate_select [Zero G] {z : Handle} {τ : Translation}
+    {T : Tbl (fun _ : Unit => G)} (h : WellFormed (fun _ => z) τ T) (mm : HandlePair)
+    (b : Bool) :
+    (if b then (translate z τ mm).1 else (translate z τ mm).2) < (T ()).length ∧
+      lookup T () (if b then (translate z τ mm).1 else (translate z τ mm).2) =
+        if b then (readPair (readBack τ T) mm).1 else (readPair (readBack τ T) mm).2 := by
+  cases b
+  · exact ⟨(translate_valid h mm).2, congrArg Prod.snd (translate_read h mm)⟩
+  · exact ⟨(translate_valid h mm).1, congrArg Prod.fst (translate_read h mm)⟩
 
-private theorem record_inv [Zero G] {gen pk : G} {z : Handle} {st : SimState}
-    {T : Tbl (fun _ : Unit => G)} (h : SimInv gen pk z st T) (c : HandlePair)
-    (hc : ValidPair T c) : SimInv gen pk z (record st c).2 T := by
+private theorem record_read [Zero G] (τ : Translation) (T : Tbl (fun _ : Unit => G))
+    (c : HandlePair) :
+    ((record τ c).1, readBack (record τ c).2 T) = realRecord (readBack τ T) (readPair T c) := by
+  apply Prod.ext
+  · simp [record, realRecord, readBack]
+  · funext u
+    cases u
+    simp [record, realRecord, readPair, readBack, append]
+
+private theorem record_inv [Zero G] {gen pk : G} {z : Handle} {τ : Translation}
+    {T : Tbl (fun _ : Unit => G)} (h : SimInv gen pk z τ T) (c : HandlePair)
+    (hc : ValidPair T c) : SimInv gen pk z (record τ c).2 T := by
   refine ⟨?_, h.keyLen, h.generator, h.publicKey⟩
   intro u
   cases u
@@ -645,75 +418,54 @@ private theorem record_inv [Zero G] {gen pk : G} {z : Handle} {st : SimState}
   · exact hc.2
 
 private theorem fresh_record_read [Zero G]
-    {gen pk : G} {z : Handle} {st : SimState} {T T' : Tbl (fun _ : Unit => G)}
-    (h : SimInv gen pk z st T) (hp : T () <+: T' ()) (c : HandlePair) :
-    let s := record { st with count := st.count + 1 } c
-    (s.1, readState s.2 T') =
-      realRecord { readState st T with count := st.count + 1 } (readPair T' c) := by
-  dsimp only
-  rw [record_read, ← readState_prefix h hp]
-  rfl
+    {gen pk : G} {z : Handle} {τ : Translation} {T T' : Tbl (fun _ : Unit => G)}
+    (h : SimInv gen pk z τ T) (hp : T () <+: T' ()) (c : HandlePair) :
+    ((record τ c).1, readBack (record τ c).2 T') = realRecord (readBack τ T) (readPair T' c) := by
+  rw [record_read, readBack_prefix h.wf fun _ => hp]
 
 private theorem fresh_record_inv [Zero G]
-    {gen pk : G} {z : Handle} {st : SimState} {T T' : Tbl (fun _ : Unit => G)}
-    (h : SimInv gen pk z st T) (hp : T () <+: T' ()) (c : HandlePair)
-    (hc : ValidPair T' c) :
-    SimInv gen pk z (record { st with count := st.count + 1 } c).2 T' :=
-  have h' := h.mono hp
-  record_inv (st := { st with count := st.count + 1 })
-    ⟨h'.wf, h'.keyLen, h'.generator, h'.publicKey⟩ c hc
+    {gen pk : G} {z : Handle} {τ : Translation} {T T' : Tbl (fun _ : Unit => G)}
+    (h : SimInv gen pk z τ T) (hp : T () <+: T' ()) (c : HandlePair)
+    (hc : ValidPair T' c) : SimInv gen pk z (record τ c).2 T' :=
+  record_inv (h.mono hp) c hc
 
 section GroupSteps
 
 variable [Field F] [AddCommGroup G] [Module F G]
 
-private def groupResult [DecidableEq G] (z : Handle) (t : Query F groupSig) (st : SimState)
+private def groupResult [DecidableEq G] (z : Handle) (t : Query F groupSig) (τ : Translation)
     (T : Tbl (fun _ : Unit => G)) :
-    ((spec F groupSig).Range t × SimState) × Tbl (fun _ : Unit => G) :=
+    ((spec F groupSig).Range t × Translation) × Tbl (fun _ : Unit => G) :=
   run (Model.group G) (fun _ => id) (m := Id) ⟨fun _ => pure 0⟩
-    ((groupStep z t).run st) T
+    ((virtualizeImpl (fun _ => z) (.inl t)).run τ) T
 
-private theorem runGen_groupStep [DecidableEq G] (z : Handle) (t : Query F groupSig) (st : SimState)
-    (T : Tbl (fun _ : Unit => G)) :
-    runGen (Model.group G) (fun _ => id) ((groupStep z t).run st) T =
-      pure (groupResult z t st T) := by
+private theorem runGen_groupStep [DecidableEq G] [SampleableType F] (z : Handle) (b : Bool)
+    (t : Query F groupSig) (τ : Translation) (T : Tbl (fun _ : Unit => G)) :
+    runGen (Model.group G) (fun _ => id) ((simImpl z b (.inl t)).run τ) T =
+      pure (groupResult z t τ T) := by
   cases t <;> rfl
 
-private theorem groupResult_inv [DecidableEq G] {gen pk : G} {z : Handle} {st : SimState}
-    {T : Tbl (fun _ : Unit => G)} (h : SimInv gen pk z st T) (t : Query F groupSig) :
-    SimInv gen pk z (groupResult z t st T).1.2 (groupResult z t st T).2 := by
-  let r := groupResult z t st T
-  have hs : r ∈ support (runGen (Model.group G) (fun _ => id) ((groupStep z t).run st) T) := by
-    rw [runGen_groupStep]
-    exact (mem_support_pure_iff _ _).2 rfl
-  have hp := runGen_extends (Model.group G) (fun _ => id) ((groupStep z t).run st) T r hs ()
-  have hv := h.mono hp
-  have ht : WellFormed (fun _ => z) r.1.2.translation r.2 :=
-    virtualize_step_wellFormed (Model.group (F := F) G) (fun _ => id)
-      h.wf (.inl t)
-      ((r.1.1, r.1.2.translation), r.2) (by
-        cases t <;> change _ ∈ support (pure _ : ProbComp _) <;>
-          rw [mem_support_pure_iff] <;> rfl)
-  exact ⟨ht, hv.keyLen, hv.generator, hv.publicKey⟩
+private theorem groupResult_inv [DecidableEq G] {gen pk : G} {z : Handle} {τ : Translation}
+    {T : Tbl (fun _ : Unit => G)} (h : SimInv gen pk z τ T) (t : Query F groupSig) :
+    SimInv gen pk z (groupResult z t τ T).1.2 (groupResult z t τ T).2 := by
+  have hs : groupResult z t τ T ∈ support (runGen (Model.group (F := F) G) (fun _ => id)
+      ((virtualizeImpl (fun _ => z) (.inl t)).run τ) T) := by
+    cases t <;> change _ ∈ support (pure _ : ProbComp _) <;> rw [mem_support_pure_iff] <;> rfl
+  have hv := h.mono (runGen_extends (Model.group G) (fun _ => id) _ T _ hs ())
+  exact ⟨virtualize_step_wellFormed (Model.group (F := F) G) (fun _ => id) h.wf (.inl t) _ hs,
+    hv.keyLen, hv.generator, hv.publicKey⟩
 
-private theorem groupResult_read [DecidableEq G] {gen pk : G} {z : Handle} {st : SimState}
-    {T : Tbl (fun _ : Unit => G)} (h : SimInv gen pk z st T) (t : Query F groupSig) :
-    ((groupResult z t st T).1.1,
-      readState (groupResult z t st T).1.2 (groupResult z t st T).2) =
-        realGroup t (readState st T) := by
-  let r := groupResult z t st T
+private theorem groupResult_read [DecidableEq G] {gen pk : G} {z : Handle} {τ : Translation}
+    {T : Tbl (fun _ : Unit => G)} (h : SimInv gen pk z τ T) (t : Query F groupSig) :
+    ((groupResult z t τ T).1.1, readBack (groupResult z t τ T).1.2 (groupResult z t τ T).2) =
+      (impl (Model.group (F := F) G) (fun _ => id) Id t).run (readBack τ T) := by
   have hv := runGen_virtualize (Model.group (F := F) G) (fun _ => id)
     (liftM ((genSpec F groupSig).query (.inl t))) h.wf
-  have he : (pure ((realGroup t (readState st T)).1, (realGroup t (readState st T)).2.table) :
-      ProbComp _) = pure (r.1.1, readBack r.1.2.translation r.2) := by
+  have he : (pure ((impl (Model.group (F := F) G) (fun _ => id) Id t).run (readBack τ T)) :
+      ProbComp _) = pure ((groupResult z t τ T).1.1,
+        readBack (groupResult z t τ T).1.2 (groupResult z t τ T).2) := by
     cases t <;> exact hv
-  have he' := (pure_inj _ _).mp he
-  apply Prod.ext
-  · exact (congrArg Prod.fst he').symm
-  · change RealState.mk _ _ = RealState.mk _ _
-    congr 1
-    · exact (congrArg Prod.snd he').symm
-    · cases t <;> rfl
+  exact ((pure_inj _ _).mp he).symm
 
 private theorem runGen_liftCoins [DecidableEq G] {α : Type} (A : ProbComp α)
     (T : Tbl (fun _ : Unit => G)) :
@@ -783,6 +535,64 @@ private theorem cipherResult_read (T : Tbl (fun _ : Unit => G)) (m : Handle) (r 
       (r • lookup T () 0, lookup T () m + r • lookup T () 1) := by
   simp [readPair, cipherResult, append, lookup, List.getD_eq_getElem?_getD]
 
+private theorem runGen_simImpl_coin [DecidableEq G] [SampleableType F] (z : Handle) (b : Bool)
+    (u : ℕ) (τ : Translation) (T : Tbl (fun _ : Unit => G)) :
+    runGen (Model.group (F := F) G) (fun _ => id) ((simImpl z b (.inr (.inl u))).run τ) T =
+      liftM (unifSpec.query u) >>= fun v => pure ((v, τ), T) := by
+  change runGen (Model.group G) (fun _ => id)
+    (liftM ((genSpec F groupSig).query (.inr u)) >>= fun v => pure (v, τ)) T = _
+  rw [runGen_bind]
+  change ((fun v => (v, T)) <$> liftM (unifSpec.query u)) >>= _ = _
+  erw [bind_map_left]
+
+private theorem runGen_simImpl_lr [DecidableEq G] [SampleableType F] {gen pk : G} {z : Handle}
+    {τ : Translation} {T : Tbl (fun _ : Unit => G)} (h : SimInv gen pk z τ T) (b : Bool)
+    (mm : HandlePair) :
+    runGen (Model.group (F := F) G) (fun _ => id) ((simImpl z b (.inr (.inr mm))).run τ) T =
+      ($ᵗ F) >>= fun r =>
+        pure (record τ (cipherResult T
+          (if b then (translate z τ mm).1 else (translate z τ mm).2) r).1,
+          (cipherResult T (if b then (translate z τ mm).1 else (translate z τ mm).2) r).2) := by
+  change runGen (Model.group G) (fun _ => id)
+    (encrypt (if b then (translate z τ mm).1 else (translate z τ mm).2) >>= fun c =>
+      pure (record τ c)) T = _
+  rw [runGen_bind, runGen_encrypt T _ (translate_select h.wf mm b).1 h.keyLen, bind_map_left]
+  rfl
+
+/-- Every output of a computation run on private handles keeps the read-back invariant. -/
+private theorem sim_post [DecidableEq G] [SampleableType F] (gen pk : G) (z : Handle) (b : Bool)
+    {α : Type}
+    (B : OracleComp (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))) α)
+    (τ : Translation) (T : Tbl (fun _ : Unit => G)) (h : SimInv gen pk z τ T)
+    (r : (α × Translation) × Tbl (fun _ : Unit => G))
+    (hr : r ∈ support (runGen (Model.group G) (fun _ => id)
+      ((simulateQ (simImpl z b) B).run τ) T)) :
+    SimInv gen pk z r.1.2 r.2 := by
+  induction B using OracleComp.inductionOn generalizing τ T r with
+  | pure a =>
+      change r ∈ support (pure ((a, τ), T) : ProbComp _) at hr
+      rw [mem_support_pure_iff] at hr
+      subst r
+      exact h
+  | query_bind t cont ih =>
+      rw [ProgramLogic.run_simulateQ_query_bind, runGen_bind, mem_support_bind_iff] at hr
+      obtain ⟨s, hs, hr⟩ := hr
+      rcases t with t | (u | mm)
+      · rw [runGen_groupStep, mem_support_pure_iff] at hs
+        subst s
+        exact ih _ _ _ (groupResult_inv h t) r hr
+      · rw [runGen_simImpl_coin, mem_support_bind_iff] at hs
+        obtain ⟨v, -, hs⟩ := hs
+        rw [mem_support_pure_iff] at hs
+        subst s
+        exact ih v τ T h r hr
+      · rw [runGen_simImpl_lr h, mem_support_bind_iff] at hs
+        obtain ⟨a, -, hs⟩ := hs
+        rw [mem_support_pure_iff] at hs
+        subst s
+        exact ih _ _ _ (fresh_record_inv h (cipherResult_prefix T _ a) _
+          (cipherResult_valid T _ a)) r hr
+
 end GroupSteps
 
 section Simulation
@@ -790,314 +600,149 @@ section Simulation
 variable [Field F] [Fintype F] [DecidableEq F] [SampleableType F]
   [AddCommGroup G] [Module F G] [SampleableType G] [DecidableEq G]
 
-private theorem suffix_read (gen pk : G) (z : Handle) (A : GenericAdversary F)
-    (st : SimState) (T : Tbl (fun _ : Unit => G)) (h : SimInv gen pk z st T) :
-    (fun r => r.1.1) <$> runGen (Model.group G) (fun _ => id)
-      ((simulateQ (suffixImpl z) A).run st) T = realRun gen pk 0 A (readState st T) := by
-  induction A using OracleComp.inductionOn generalizing st T with
-  | pure b => rfl
+/-- Running a computation on private handles and reading the table back through the translation
+is running it through the real handler, with left/right queries answered by the oracle at the same
+bit. -/
+private theorem sim_read (gen pk : G) (z : Handle) (b : Bool) {α : Type}
+    (B : OracleComp (spec F groupSig + (unifSpec + (HandlePair →ₒ HandlePair))) α)
+    (τ : Translation) (T : Tbl (fun _ : Unit => G)) (h : SimInv gen pk z τ T) :
+    (fun r => (r.1.1, readBack r.1.2 r.2)) <$>
+        runGen (Model.group G) (fun _ => id) ((simulateQ (simImpl z b) B).run τ) T =
+      simulateQ ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk b)
+        ((simulateQ (realImpl gen) B).run (readBack τ T)) := by
+  induction B using OracleComp.inductionOn generalizing τ T with
+  | pure a => rfl
   | query_bind t cont ih =>
-      rw [simulateQ_query_bind, StateT.run_bind]
+      rw [ProgramLogic.run_simulateQ_query_bind, ProgramLogic.run_simulateQ_query_bind,
+        runGen_bind, map_bind, simulateQ_bind]
       rcases t with t | (u | mm)
-      · change (fun r => r.1.1) <$> runGen (Model.group G) (fun _ => id)
-          ((groupStep z t).run st >>= fun r => (simulateQ (suffixImpl z) (cont r.1)).run r.2) T = _
-        rw [runGen_bind, runGen_groupStep]
-        erw [pure_bind]
-        change _ = realRun gen pk 0 (cont (realGroup t (readState st T)).1)
-          (realGroup t (readState st T)).2
-        rw [← groupResult_read h t]
+      · rw [runGen_groupStep, pure_bind, realImpl_run_group, simulateQ_pure, pure_bind,
+          ← groupResult_read h t]
         exact ih _ _ _ (groupResult_inv h t)
-      · change (fun r => r.1.1) <$> runGen (Model.group G) (fun _ => id)
-          (liftM ((genSpec F groupSig).query (.inr u)) >>= fun v =>
-            (simulateQ (suffixImpl z) (cont v)).run st) T = _
-        rw [runGen_bind]
-        change (fun r => r.1.1) <$> (((fun v => (v, T)) <$> liftM (unifSpec.query u)) >>=
-          fun r => runGen (Model.group G) (fun _ => id)
-            ((simulateQ (suffixImpl z) (cont r.1)).run st) r.2) = _
-        erw [bind_map_left]
-        simp only [map_bind]
-        change _ = (liftM (unifSpec.query u) >>= fun v =>
-          realRun gen pk 0 (cont v) (readState st T))
-        congr 1
-        funext v
-        exact ih v st T h
-      · change (fun r => r.1.1) <$> runGen (Model.group G) (fun _ => id)
-          ((do
-            let c ← encrypt (F := F) (translate z st mm).2
-            pure (record { st with count := st.count + 1 } c)) >>= fun r =>
-              (simulateQ (suffixImpl z) (cont r.1)).run r.2) T = _
-        rw [realRun_lr]
-        simp only [Nat.not_lt_zero, ↓reduceIte]
-        erw [bind_assoc, runGen_bind, runGen_encrypt T _ (translate_valid h.wf mm).2 h.keyLen]
-        simp only [bind_map_left, map_bind]
-        conv_rhs => simp only [elGamalAsymmEnc, bind_assoc, pure_bind]
-        change _ = (($ᵗ F) >>= fun r =>
-          realRun gen pk 0
-            (cont (realRecord { readState st T with count := st.count + 1 }
-              (r • gen, (readPair (readState st T).table mm).2 + r • pk)).1)
-            (realRecord { readState st T with count := st.count + 1 }
-              (r • gen, (readPair (readState st T).table mm).2 + r • pk)).2)
-        congr 1
-        funext r
-        have he := fresh_record_read h (cipherResult_prefix T (translate z st mm).2 r)
-          (cipherResult T (translate z st mm).2 r).1
-        have hm : lookup T () (translate z st mm).2 =
-            (readPair (readState st T).table mm).2 := congrArg Prod.snd (translate_read h.wf mm)
-        rw [cipherResult_read, h.generator, h.publicKey, hm] at he
-        erw [← he]
-        exact ih _ _ _ (fresh_record_inv h (cipherResult_prefix T _ r) _
-          (cipherResult_valid T _ r))
-
-private def readPrefix (r : (PrefixResult F × SimState) × Tbl (fun _ : Unit => G)) :
-    RealPrefixResult F G × RealState G :=
-  ((match r.1.1 with
-    | .done b => .done b
-    | .paused mm cont => .paused (readPair r.2 mm) cont), readState r.1.2 r.2)
-
-private theorem prefix_read (gen pk : G) (z : Handle) (k : ℕ) (A : GenericAdversary F)
-    (st : SimState) (T : Tbl (fun _ : Unit => G)) (h : SimInv gen pk z st T) :
-    readPrefix <$> runGen (Model.group G) (fun _ => id) ((runPrefix z k A).run st) T =
-      realPrefix gen pk k A (readState st T) := by
-  induction A using OracleComp.inductionOn generalizing st T with
-  | pure b => rfl
-  | query_bind t cont ih =>
-      rcases t with t | (u | mm)
-      · simp only [runPrefix, construct_query_bind]
-        change readPrefix <$> runGen (Model.group G) (fun _ => id)
-          ((groupStep z t).run st >>= fun r => (runPrefix z k (cont r.1)).run r.2) T = _
-        rw [runGen_bind, runGen_groupStep]
-        erw [pure_bind]
-        change _ = realPrefix gen pk k (cont (realGroup t (readState st T)).1)
-          (realGroup t (readState st T)).2
-        rw [← groupResult_read h t]
-        exact ih _ _ _ (groupResult_inv h t)
-      · simp only [runPrefix, construct_query_bind]
-        change readPrefix <$> runGen (Model.group G) (fun _ => id)
-          (liftM ((genSpec F groupSig).query (.inr u)) >>= fun v =>
-            (runPrefix z k (cont v)).run st) T = _
-        rw [runGen_bind]
-        change readPrefix <$> (((fun v => (v, T)) <$> liftM (unifSpec.query u)) >>=
-          fun r => runGen (Model.group G) (fun _ => id) ((runPrefix z k (cont r.1)).run st) r.2) = _
-        erw [bind_map_left]
-        simp only [map_bind]
-        change _ = (liftM (unifSpec.query u) >>= fun v =>
-          realPrefix gen pk k (cont v) (readState st T))
-        congr 1
-        funext v
-        exact ih v st T h
-      · rw [realPrefix_lr]
-        simp only [runPrefix, construct_query_bind, StateT.run]
-        by_cases hlt : st.count < k
-        · simp only [hlt, show (readState st T).count < k from hlt, ↓reduceIte]
-          erw [runGen_bind, runGen_encrypt T _ (translate_valid h.wf mm).1 h.keyLen]
-          simp only [bind_map_left, map_bind]
-          conv_rhs => simp only [elGamalAsymmEnc, bind_assoc, pure_bind]
-          change _ = (($ᵗ F) >>= fun r =>
-            realPrefix gen pk k
-              (cont (realRecord { readState st T with count := st.count + 1 }
-                (r • gen, (readPair (readState st T).table mm).1 + r • pk)).1)
-              (realRecord { readState st T with count := st.count + 1 }
-                (r • gen, (readPair (readState st T).table mm).1 + r • pk)).2)
-          congr 1
-          funext r
-          have he := fresh_record_read h (cipherResult_prefix T (translate z st mm).1 r)
-            (cipherResult T (translate z st mm).1 r).1
-          have hm : lookup T () (translate z st mm).1 =
-              (readPair (readState st T).table mm).1 := congrArg Prod.fst (translate_read h.wf mm)
-          rw [cipherResult_read, h.generator, h.publicKey, hm] at he
-          erw [← he]
-          exact ih _ _ _ (fresh_record_inv h (cipherResult_prefix T _ r) _
-            (cipherResult_valid T _ r))
-        · simp only [hlt, show ¬(readState st T).count < k from hlt, ↓reduceIte]
-          simp only [runGen, run, simulateQ_pure, StateT.run_pure, map_pure]
-          change pure (RealPrefixResult.paused (readPair T (translate z st mm)) cont,
-            readState st T) =
-              pure (RealPrefixResult.paused (readPair (readState st T).table mm) cont,
-              readState st T)
-          rw [translate_read h.wf]
-          rfl
+      · rw [runGen_simImpl_coin, realImpl_run_coin]
+        simp only [bind_assoc, pure_bind, simulateQ_bind, simulateQ_spec_query, simulateQ_pure,
+          AsymmEncAlg.IND_CPA_queryImpl_apply_inl]
+        exact bind_congr fun v => ih v τ T h
+      · obtain ⟨-, hl⟩ := translate_select h.wf mm b
+        rw [runGen_simImpl_lr h, realImpl_run_lr]
+        simp only [bind_assoc, pure_bind, simulateQ_bind, simulateQ_spec_query, simulateQ_pure,
+          AsymmEncAlg.IND_CPA_queryImpl_apply_inr, elGamalAsymmEnc_encrypt, bind_map_left]
+        refine bind_congr fun r => ?_
+        have hp := cipherResult_prefix T
+          (if b then (translate z τ mm).1 else (translate z τ mm).2) r
+        have he := fresh_record_read h hp (cipherResult T
+          (if b then (translate z τ mm).1 else (translate z τ mm).2) r).1
+        rw [cipherResult_read, h.generator, h.publicKey, hl] at he
+        rw [← he]
+        exact ih _ _ _ (fresh_record_inv h hp _ (cipherResult_valid T _ r))
 
 end Simulation
 
-private def PrefixPost [Zero G] (gen pk : G) (z k : ℕ)
-    (r : (PrefixResult F × SimState) × Tbl (fun _ : Unit => G)) : Prop :=
-  SimInv gen pk z r.1.2 r.2 ∧ match r.1.1 with
-    | .done _ => True
-    | .paused _ _ => r.1.2.count = k
-
-private theorem prefix_post [Field F] [SampleableType F]
-    [AddCommGroup G] [Module F G] [DecidableEq G]
-    (gen pk : G) (z k : ℕ) (A : GenericAdversary F)
-    (st : SimState) (T : Tbl (fun _ : Unit => G)) (h : SimInv gen pk z st T)
-    (hk : st.count ≤ k) (r : (PrefixResult F × SimState) × Tbl (fun _ : Unit => G))
-    (hr : r ∈ support (runGen (Model.group G) (fun _ => id) ((runPrefix z k A).run st) T)) :
-    PrefixPost gen pk z k r := by
-  induction A using OracleComp.inductionOn generalizing st T r with
-  | pure b =>
-      change r ∈ support (pure ((PrefixResult.done b, st), T) : ProbComp _) at hr
-      rw [mem_support_pure_iff] at hr
-      subst r
-      exact ⟨h, trivial⟩
-  | query_bind t cont ih =>
-      simp only [runPrefix, construct_query_bind] at hr
-      rcases t with t | (u | mm)
-      · change r ∈ support (runGen (Model.group G) (fun _ => id)
-          ((groupStep z t).run st >>= fun s => (runPrefix z k (cont s.1)).run s.2) T) at hr
-        rw [runGen_bind, runGen_groupStep] at hr
-        erw [pure_bind] at hr
-        apply ih _ _ _ (groupResult_inv h t) _ r hr
-        have he : (groupResult z t st T).1.2.count = st.count := by cases t <;> rfl
-        rwa [he]
-      · change r ∈ support (runGen (Model.group G) (fun _ => id)
-          (liftM ((genSpec F groupSig).query (.inr u)) >>= fun v =>
-            (runPrefix z k (cont v)).run st) T) at hr
-        rw [runGen_bind] at hr
-        change r ∈ support (((fun v => (v, T)) <$> liftM (unifSpec.query u)) >>=
-          fun s => runGen (Model.group G) (fun _ => id) ((runPrefix z k (cont s.1)).run st) s.2)
-          at hr
-        erw [bind_map_left, mem_support_bind_iff] at hr
-        obtain ⟨v, _, hr⟩ := hr
-        exact ih v st T h hk r hr
-      · simp only [StateT.run] at hr
-        by_cases hlt : st.count < k
-        · simp only [hlt, ↓reduceIte] at hr
-          erw [runGen_bind, runGen_encrypt T _ (translate_valid h.wf mm).1 h.keyLen,
-            bind_map_left, mem_support_bind_iff] at hr
-          obtain ⟨a, _, hr⟩ := hr
-          exact ih _ _ _ (fresh_record_inv h (cipherResult_prefix T _ a) _
-            (cipherResult_valid T _ a)) (by change st.count + 1 ≤ k; omega) r hr
-        · simp only [hlt, ↓reduceIte] at hr
-          change r ∈ support (pure ((PrefixResult.paused (translate z st mm) cont, st), T) :
-            ProbComp _) at hr
-          rw [mem_support_pure_iff] at hr
-          subst r
-          exact ⟨h, (by change st.count = k; omega)⟩
-
 section GameEquality
+
+open OracleComp.ProgramLogic
 
 variable [Field F] [Fintype F] [DecidableEq F] [SampleableType F]
   [AddCommGroup G] [Module F G] [SampleableType G] [DecidableEq G]
 
-/-- For each public key and fixed challenge bit, the generic one-time step produces exactly
-that bit's adjacent hybrid: `k + 1` for the left branch, and `k` for the right branch. -/
-theorem evalDist_step_branch (gen pk : G) (A : GenericAdversary F) (k : ℕ) (bit : Bool) :
-    𝒟[do
+/-- For each public key and fixed challenge bit, the generic one-time step is the cut of the
+induced multi-query adversary before its left/right query `k`: the left oracle answers before the
+cut, the bit's oracle at it, and the right oracle after it. -/
+theorem wp_step_branch (gen pk : G) (A : GenericAdversary F) (k : ℕ) (bit : Bool)
+    (post : Bool → ℝ≥0∞) :
+    wp (do
       let out ← ((A.step k).toOneTime gen).chooseMessages pk
       let c ← (elGamalAsymmEnc F G gen).encrypt pk (if bit then out.1 else out.2.1)
-      ((A.step k).toOneTime gen).distinguish out.2.2 c] =
-    𝒟[(simulateQ ((elGamalAsymmEnc F G gen).IND_CPA_hybridQueryImpl pk
-      (if bit then k + 1 else k)) (A.toAdversary gen pk)).run' 0] := by
-  let st₀ : SimState := ⟨fun _ => [0, 1], 0⟩
-  let T₀ : Tbl (fun _ : Unit => G) := fun _ => [gen, pk, 0]
-  have hi : SimInv gen pk 2 st₀ T₀ := by
-    constructor <;> simp [st₀, T₀, WellFormed, lookup]
-  have hr : readState st₀ T₀ = RealState.mk (fun _ => [gen, pk]) 0 := by
-    change RealState.mk (readBack (fun _ => [0, 1]) (fun _ => [gen, pk, 0])) 0 = _
-    congr 1
-  have hrun : realRun gen pk (if bit then k + 1 else k) A (readState st₀ T₀) =
-      (simulateQ ((elGamalAsymmEnc F G gen).IND_CPA_hybridQueryImpl pk
-        (if bit then k + 1 else k)) (A.toAdversary gen pk)).run' 0 := by
-    rw [hr, realRun_eq_hybrid]
-    simp [toAdversary, simulateQ_map, StateT.run'_eq, StateT.run_map, Functor.map_map]
-  rw [← hrun, ← realPrefix_resume gen pk k bit A (readState st₀ T₀) (Nat.zero_le k),
-    ← prefix_read gen pk 2 k A st₀ T₀ hi]
+      ((A.step k).toOneTime gen).distinguish out.2.2 c) post =
+    cutValue ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk true)
+      ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk bit)
+      ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk false)
+      AsymmEncAlg.IND_CPA_isChallenge k (A.toAdversary gen pk) post := by
+  have hi : SimInv gen pk 2 (fun _ => [0, 1]) (fun _ => [gen, pk, 0]) := by
+    constructor <;> simp [WellFormed, lookup]
+  -- The cut of the real run is read back from the simulation of the cut of the adversary.
+  have hR : cutValue ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk true)
+      ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk bit)
+      ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk false)
+      AsymmEncAlg.IND_CPA_isChallenge k (A.toAdversary gen pk) post =
+      wp (runGen (Model.group G) (fun _ => id)
+        ((simulateQ (simImpl 2 true) (cutAt IsLR k A)).run fun _ => [0, 1])
+          fun _ => [gen, pk, 0]) fun r =>
+        cutValue ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk true)
+          ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk bit)
+          ((elGamalAsymmEnc F G gen).IND_CPA_queryImpl pk false)
+          AsymmEncAlg.IND_CPA_isChallenge 0
+          ((simulateQ (realImpl gen) r.1.1).run (readBack r.1.2 r.2)) fun a => post a.1 := by
+    change cutValue _ _ _ _ k (Prod.fst <$> (simulateQ (realImpl (F := F) gen) A).run
+      (readBack (fun _ : Unit => [0, 1]) (fun _ : Unit => [gen, pk, 0]))) post = _
+    rw [cutValue_map, cutValue_run_simulateQ_eq_wp_cutAt _ _ _ _ _ IsLR
+      (callsExactlyP_realImpl_run gen), ← sim_read gen pk 2 true _ _ _ hi, wp_map]
+    rfl
+  rw [hR]
   simp only [GenericOneTimeAdversary.toOneTime, step, bind_map_left]
   erw [runGen_bind]
-  change 𝒟[(pure (2, append (fun _ : Unit => [gen, pk]) ()
-      ((0 : F) • lookup (fun _ => [gen, pk]) () 0)) >>= _) >>= _] = _
+  change wp ((pure (2, append (fun _ : Unit => [gen, pk]) ()
+      ((0 : F) • lookup (fun _ => [gen, pk]) () 0)) >>= _) >>= _) post = _
   have hz : append (fun _ : Unit => [gen, pk]) ()
-      ((0 : F) • lookup (fun _ => [gen, pk]) () 0) = T₀ := by
+      ((0 : F) • lookup (fun _ => [gen, pk]) () 0) = fun _ => [gen, pk, 0] := by
     funext u
     cases u
-    simp [T₀, append]
+    simp [append]
   rw [hz]
   erw [pure_bind, runGen_bind]
-  simp only [bind_assoc]
-  refine evalDist_bind_congr_of_support _ _ _ fun r hs => ?_
-  have hp := prefix_post gen pk 2 k A st₀ T₀ hi (Nat.zero_le k) r hs
-  rcases r with ⟨⟨res, st⟩, T⟩
-  cases res with
-  | done guess =>
-      simp [runGen, run, realResume, readPrefix, elGamalAsymmEnc]
-  | paused mm cont =>
-      obtain ⟨h, hk⟩ := hp
-      change st.count = k at hk
-      simp only [runGen, run, simulateQ_pure, StateT.run_pure, pure_bind,
-        readPrefix, realResume]
-      refine evalDist_bind_congr _ _ _ fun c => ?_
-      let T' := append (append T () c.1) () c.2
-      let cc : HandlePair := ((T ()).length, (T ()).length + 1)
-      have ht : T () <+: T' () := (extends_append T () _ ()).trans
-        (extends_append (append T () _) () _ ())
-      have hc : ValidPair T' cc := by simp [ValidPair, T', cc, append]
-      have hv : readPair T' cc = c := by
-        simp [readPair, T', cc, append, lookup, List.getD_eq_getElem?_getD]
-      have he := fresh_record_read h ht cc
+  simp only [bind_assoc, wp_bind, runGen_pure, wp_pure]
+  refine wp_congr_of_support _ fun r hs => ?_
+  have h := sim_post gen pk 2 true _ _ _ hi r hs
+  have hc := mem_support_of_mem_support_simulateQ_run _ _ _
+    (mem_support_of_mem_support_simulateQ_run _ _ _ hs)
+  obtain ⟨⟨rest, τ⟩, T⟩ := r
+  rcases eq_pure_or_query_bind_of_mem_support_cutAt hc with ⟨b, rfl⟩ | ⟨t, ht, ob, rfl⟩
+  · -- The adversary stops before the cut.
+    simp [afterHead, runGen_pure]
+  · rcases t with t | (u | mm)
+    · simp at ht
+    · simp at ht
+    -- The cut stops at a left/right query.
+    · have hm := translate_read h.wf mm
+      simp only [headPair, afterHead, construct_query_bind]
+      rw [cutValue_run_simulateQ_query_bind_of_lt _ _ _ _ _
+          (callsExactlyP_realImpl_run_lr gen mm _) ob Nat.zero_lt_one, realImpl_run_lr,
+        cutValue_query_bind_zero _ _ _ AsymmEncAlg.IND_CPA_isChallenge
+          (t := Sum.inr (readPair (readBack τ T) mm)) rfl]
+      simp only [simulateQ_pure, wp_pure, AsymmEncAlg.IND_CPA_queryImpl_apply_inr]
+      rw [← hm]
+      refine congrArg (wp _) (funext fun c => ?_)
+      have hp : T () <+: (append (append T () c.1) () c.2) () :=
+        (extends_append T () _ ()).trans (extends_append (append T () _) () _ ())
+      have hv : readPair (append (append T () c.1) () c.2)
+          ((T ()).length, (T ()).length + 1) = c := by
+        simp [readPair, append, lookup, List.getD_eq_getElem?_getD]
+      have he := fresh_record_read h hp ((T ()).length, (T ()).length + 1)
       rw [hv] at he
-      have hi' := fresh_record_inv h ht cc hc
-      simp only [StateT.run'_eq, simulateQ_map, StateT.run_map, Functor.map_map]
-      change 𝒟[(fun r => r.1.1) <$> runGen (Model.group G) (fun _ => id)
-        ((simulateQ (suffixImpl 2) (cont (record
-          { st with count := st.count + 1 } cc).1)).run
-            (record { st with count := st.count + 1 } cc).2) T'] = _
-      rw [suffix_read gen pk 2 _ _ _ hi']
-      erw [← he]
-      congr 1
-      apply realRun_above
-      · exact Nat.zero_le _
-      · change k ≤ st.count + 1
-        omega
-
-/-- The one-time advantage of the generic step is exactly the distance between the two
-adjacent hybrids of the induced multi-query adversary. -/
-theorem oneTimeAdvantage_step_toOneTime_eq (gen : G) (A : GenericAdversary F) (k : ℕ) :
-    AsymmEncAlg.IND_CPA_OneTime_Advantage (elGamalAsymmEnc F G gen)
-      ProbCompRuntime.probComp ((A.step k).toOneTime gen) =
-      𝒟[(elGamalAsymmEnc F G gen).IND_CPA_LR_hybrid (A.toAdversary gen) (k + 1)].boolDist
-        𝒟[(elGamalAsymmEnc F G gen).IND_CPA_LR_hybrid (A.toAdversary gen) k] := by
-  have hg : 𝒟[AsymmEncAlg.IND_CPA_OneTime_Game ((A.step k).toOneTime gen)
-      ProbCompRuntime.probComp] =
-      𝒟[do
-        let bit ← ($ᵗ Bool)
-        let b ← if bit then (elGamalAsymmEnc F G gen).IND_CPA_LR_hybrid (A.toAdversary gen) (k + 1)
-          else (elGamalAsymmEnc F G gen).IND_CPA_LR_hybrid (A.toAdversary gen) k
-        pure (bit == b)] := by
-    change 𝒟[($ᵗ Bool) >>= fun bit => _] = _
-    refine evalDist_bind_congr _ _ _ fun bit => ?_
-    have hi : (do
-        let b ← if bit then (elGamalAsymmEnc F G gen).IND_CPA_LR_hybrid (A.toAdversary gen) (k + 1)
-          else (elGamalAsymmEnc F G gen).IND_CPA_LR_hybrid (A.toAdversary gen) k
-        pure (bit == b)) = (do
-        let b ← (elGamalAsymmEnc F G gen).IND_CPA_LR_hybrid (A.toAdversary gen)
-          (if bit then k + 1 else k)
-        pure (bit == b)) := by cases bit <;> rfl
-    rw [hi]
-    simp only [AsymmEncAlg.IND_CPA_LR_hybrid, bind_assoc]
-    refine evalDist_bind_congr _ _ _ fun keys => ?_
-    have he := ((EvalDistEq.of_evalDist_eq (evalDist_step_branch gen keys.1 A k bit)).map
-      (bit == ·)).evalDist_eq
-    simpa only [map_eq_bind_pure_comp, Function.comp_def, bind_assoc] using he
-  rw [AsymmEncAlg.IND_CPA_OneTime_Advantage]
-  change 𝒟[AsymmEncAlg.IND_CPA_OneTime_Game ((A.step k).toOneTime gen)
-    ProbCompRuntime.probComp].boolBias = _
-  rw [hg, evalDist_boolBias_bind_uniformBool]
+      have hi' := fresh_record_inv h hp ((T ()).length, (T ()).length + 1)
+        (by simp [ValidPair, append])
+      rw [← he, ← sim_read gen pk 2 false _ _ _ hi', wp_map, wp_map, StateT.run'_eq]
+      simp only [runGen, run, simulateQ_map, StateT.run_map, wp_map]
+      rfl
 
 end GameEquality
 
-/-- The generic adapter satisfies the existing hybrid-sum bound whenever its handle-level
-left/right calls satisfy the syntactic query budget. -/
-theorem advantage_toAdversary_le_sum_hybrid [Field F] [Fintype F] [DecidableEq F]
+/-- The multi-query advantage of the induced adversary is at most the sum of the one-time
+advantages of the generic steps, whenever its handle-level left/right calls satisfy the syntactic
+query budget. -/
+theorem advantage_toAdversary_le_sum_step [Field F] [Fintype F] [DecidableEq F]
     [SampleableType F] [AddCommGroup G] [Module F G] [SampleableType G] [DecidableEq G]
     (gen : G) (A : GenericAdversary F) (q : ℕ)
     (hq : IsQueryBoundP A (· matches .inr (.inr _)) q) :
     (elGamalAsymmEnc F G gen).IND_CPA_Advantage (A.toAdversary gen) ≤
       ∑ k ∈ Finset.range q,
-        𝒟[(elGamalAsymmEnc F G gen).IND_CPA_LR_hybrid (A.toAdversary gen) (k + 1)].boolDist
-          𝒟[(elGamalAsymmEnc F G gen).IND_CPA_LR_hybrid (A.toAdversary gen) k] := by
-  let : Inhabited G := ⟨0⟩
-  simpa only [AsymmEncAlg.IND_CPA_OneTime_Advantage_stepAdversary] using
-    AsymmEncAlg.IND_CPA_Advantage_le_sum_oneTime_stepAdversary (A.toAdversary gen) q
-      (makesAtMostQueries_toAdversary gen A q hq)
+        AsymmEncAlg.IND_CPA_OneTime_Advantage (elGamalAsymmEnc F G gen)
+          ProbCompRuntime.probComp ((A.step k).toOneTime gen) :=
+  AsymmEncAlg.IND_CPA_Advantage_le_sum_oneTime_of_cutValue (A.toAdversary gen) q
+    (makesAtMostQueries_toAdversary gen A q hq) (fun k => (A.step k).toOneTime gen) fun k b => by
+      unfold AsymmEncAlg.IND_CPA_OneTime_Experiment
+      rw [ProgramLogic.wp_bind]
+      exact congrArg (ProgramLogic.wp _) (funext fun x => wp_step_branch gen x.1 A k b _)
 
 end GenericAdversary
 
@@ -1115,13 +760,12 @@ theorem IND_CPA_Advantage_toAdversary_le [Field F] [Fintype F] [DecidableEq F]
     (hq : IsQueryBoundP A (· matches .inr (.inr _)) q) :
     (elGamalAsymmEnc F G gen).IND_CPA_Advantage (A.toAdversary gen) ≤
       q * (2 * ((3 * (2 * (qₒ + 3 * q) + 7).choose 2 : ℕ) / (Fintype.card F : ℝ≥0∞))) := by
-  refine (GenericAdversary.advantage_toAdversary_le_sum_hybrid gen A q hq).trans ?_
+  refine (GenericAdversary.advantage_toAdversary_le_sum_step gen A q hq).trans ?_
   calc
     _ ≤ ∑ _k ∈ Finset.range q,
         2 * ((3 * (2 * (qₒ + 3 * q) + 7).choose 2 : ℕ) / (Fintype.card F : ℝ≥0∞)) := by
       apply Finset.sum_le_sum
       intro k hk
-      rw [← GenericAdversary.oneTimeAdvantage_step_toOneTime_eq]
       exact GenericAdversary.oneTimeAdvantage_step_toOneTime_le hg A qₒ q k hₒ hq
         (Finset.mem_range.mp hk)
     _ = _ := by simp
