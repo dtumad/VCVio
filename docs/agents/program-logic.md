@@ -19,6 +19,16 @@ type. Countable oracle response types suffice for the qualitative bind rule
 `OracleComp.ProgramLogic.Relational.eRelWP_bind_le` assumes finite response types.
 Anchoring and the query-bijection rules use uniform response measures.
 
+## Cuts before a query
+
+`OracleComp.cutAt p k oa` runs up to the zero-based `k`th query satisfying `p` and returns
+the residual. Binding it to `id` recovers `oa`, so both the prefix and every reachable
+residual inherit its query bound. `cutValue` interprets the prefix, the next charged query
+and the suffix with three handlers. For an example through a stateful simulation, see
+[`wp_step_branch`](../../Examples/ElGamal/GenericINDCPA.lean). The generic
+[`CutLift`](../../VCVio/CryptoFoundations/AsymmEncAlg/INDCPA/CutLift.lean) uses these
+values to sum the one-time advantages.
+
 ## In-Tree Walkthroughs
 
 - `Examples/ProgramLogic/UnaryStep.lean`: unary `vcstep`, core `vcgen` and `pvcgen` examples.

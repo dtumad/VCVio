@@ -19,6 +19,7 @@ public import VCVio.CryptoFoundations.AggregateSignatureAlg.Synchronized
 public import VCVio.CryptoFoundations.AsymmEncAlg.Defs
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCCA
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA
+public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.CutLift
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.GenericLift
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.OneTime
 public import VCVio.CryptoFoundations.AsymmEncAlg.INDCPA.OneTimeInterface
@@ -769,6 +770,7 @@ public import VCVio.ProgramLogic.Tactics.Unary
 public import VCVio.ProgramLogic.Tactics.Unary.ProbEq
 public import VCVio.ProgramLogic.Tactics.Unary.Pvcgen
 public import VCVio.ProgramLogic.Tactics.Unary.PvcgenAttr
+public import VCVio.ProgramLogic.Unary.Cut
 public import VCVio.ProgramLogic.Unary.Examples
 public import VCVio.ProgramLogic.Unary.HandlerRuns
 public import VCVio.ProgramLogic.Unary.HandlerSpecs
