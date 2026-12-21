@@ -101,11 +101,12 @@ theorem exists_vecTree_of_wpFold_toOpSpec (k : P.A → ℕ) :
     obtain ⟨s, hs, hsub⟩ := h
     let e : Fin (k (a 0)) ≃ s := (Finset.equivFinOfCardEq hs).symm
     have hsub' : ∀ j, (askFin n fun i => a i.succ).wpFold (Display.subsetsOfCard k).toOpSpec
-        fun q => F (Fin.cons (α := fun i => P.B (a i)) (e j).1 q) :=
-      fun j => Eq.mp (wpFold_map _ _ _ _) (hsub (e j).2)
+        fun q => F (Fin.cons (α := fun i => P.B (a i)) (e j).val q) :=
+      fun j => Eq.mp (wpFold_map _ _ _ _) (hsub (e j).property)
     choose T hT using fun j =>
       exists_vecTree_of_wpFold_toOpSpec k n (fun i => a i.succ) _ (hsub' j)
-    exact ⟨VecTree.cons (C := fun i => P.B (a i)) (k := fun i => k (a i)) fun j => ((e j).1, T j),
+    exact ⟨VecTree.cons (C := fun i => P.B (a i)) (k := fun i => k (a i))
+        fun j => ((e j).val, T j),
       VecTree.cons_isStructured _ (fun j j' hj => e.injective (Subtype.ext hj))
         fun j => (hT j).1,
       fun p => (hT (p 0)).2 _⟩
