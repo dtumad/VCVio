@@ -6,6 +6,9 @@ Authors: Devon Tuma
 
 module
 
+public import PolyFun.PFunctor.Free.Measure.Positions
+public import PolyFun.PFunctor.Free.WP.StatePullback
+public import VCVio.ProgramLogic.Unary.HoareTriple
 public import VCVio.EvalDist.MeasureTVDist.Event
 public import VCVio.OracleComp.EvalDist.Measure
 public import VCVio.OracleComp.SimSemantics.StateT.Basic
@@ -194,6 +197,216 @@ theorem prEvent_and_not_flag_eq_of_forall_prEvent_eq [∀ t, Finite (spec'.Range
     rw [ite_eq_left hq, ite_eq_left hq, h]
   · rw [ite_eq_right hq, ite_eq_right hq]
 
+/-- A stateful handler read as a specification of the queries it answers: a query in a state is
+worth the expectation of its continuation over the handler's answer and next state. -/
+noncomputable def handlerSpec (impl : QueryImpl spec (StateT σ (OracleComp spec'))) :
+    PFunctor.OpSpec spec.toPFunctor (σ → ℝ≥0∞) :=
+  PFunctor.OpSpec.statePullback (P := spec.toPFunctor) (Q := spec'.toPFunctor) impl
+    (@PFunctor.OpSpec.lintegral spec'.toPFunctor (fun _ => ⊤) OracleSpec.AnswerMeasure.toMeasure)
+
+theorem handlerSpec_apply (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (t : ι)
+    (k : spec.Range t → σ → ℝ≥0∞) (s : σ) :
+    handlerSpec impl t k s = wp ((impl t).run s) fun z => k z.1 z.2 :=
+  (wp_eq_wpFold _ _).symm
+
+theorem wpFold_handlerSpec (impl : QueryImpl spec (StateT σ (OracleComp spec')))
+    (oa : OracleComp spec α) (post : α → σ → ℝ≥0∞) (s : σ) :
+    PFunctor.FreeM.wpFold (handlerSpec impl) oa post s =
+      wp ((simulateQ impl oa).run s) fun z => post z.1 z.2 := by
+  rw [wp_eq_wpFold]
+  exact (PFunctor.FreeM.wpFold_run_liftM (P := spec.toPFunctor) (Q := spec'.toPFunctor) impl _ oa
+    post s).symm
+
+theorem handlerSpec_monotone (impl : QueryImpl spec (StateT σ (OracleComp spec'))) :
+    (handlerSpec impl).Monotone := by
+  let : ∀ a, MeasurableSpace (spec'.toPFunctor.B a) := fun _ => ⊤
+  exact PFunctor.OpSpec.statePullback_monotone _ (PFunctor.OpSpec.lintegral_mono _)
+
+theorem handlerSpec_additive (impl : QueryImpl spec (StateT σ (OracleComp spec'))) :
+    (handlerSpec impl).Additive := by
+  let : ∀ a, MeasurableSpace (spec'.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec'.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  exact PFunctor.OpSpec.statePullback_additive _ (PFunctor.OpSpec.lintegral_additive _)
+
+theorem handlerSpec_const (impl : QueryImpl spec (StateT σ (OracleComp spec'))) (t : ι)
+    (c : ℝ≥0∞) (s : σ) : handlerSpec impl t (fun _ _ => c) s = c := by
+  rw [handlerSpec_apply, wp_const]
+
+/-- The value of what is left under a handler is at most one for a postcondition at most one. -/
+theorem wpFold_handlerSpec_le_one (impl : QueryImpl spec (StateT σ (OracleComp spec')))
+    (oa : OracleComp spec α) {post : α → σ → ℝ≥0∞} (hpost : ∀ a s, post a s ≤ 1) (s : σ) :
+    PFunctor.FreeM.wpFold (handlerSpec impl) oa post s ≤ 1 := by
+  rw [wpFold_handlerSpec]
+  calc wp ((simulateQ impl oa).run s) (fun z => post z.1 z.2)
+      ≤ wp ((simulateQ impl oa).run s) (fun _ => 1) :=
+        wp_mono _ fun z : α × σ => hpost z.1 z.2
+    _ = 1 := wp_const _ 1
+
+/-- A postcondition at most one gains at most the total variation between two computations. -/
+theorem wp_le_wp_add_of_measureETVDist_le {X : Type} (m₁ m₂ : OracleComp spec' X) {ε : ℝ≥0∞}
+    (h : letI : MeasurableSpace X := ⊤
+      measureETVDist m₁ m₂ ≤ ε) (k : X → ℝ≥0∞) (hk : ∀ z, k z ≤ 1) :
+    wp m₂ k ≤ wp m₁ k + ε := by
+  let : MeasurableSpace X := ⊤
+  rw [wp_eq_lintegral _ _ Measurable.of_discrete, wp_eq_lintegral _ _ Measurable.of_discrete]
+  refine (Measure.lintegral_le_add_statEDist _ _ _ Measurable.of_discrete hk).trans
+    (add_le_add_right ?_ _)
+  rw [Measure.statEDist_comm]
+  exact h
+
+open Classical in
+/-- Two computations that give every event the same probability away from `bad` give the same
+expectation to a postcondition that is one on `bad`. -/
+theorem wp_ite_bad_eq_of_agree {X : Type} (m₁ m₂ : OracleComp spec' X) (bad : X → Prop)
+    (h : ∀ q : X → Prop, Pr{let z ← m₁}[q z ∧ ¬bad z] = Pr{let z ← m₂}[q z ∧ ¬bad z])
+    (k : X → ℝ≥0∞) :
+    wp m₁ (fun z => if bad z then 1 else k z) = wp m₂ (fun z => if bad z then 1 else k z) := by
+  let : MeasurableSpace X := ⊤
+  have hres : (𝒟[m₁]).restrict {z | ¬bad z} = (𝒟[m₂]).restrict {z | ¬bad z} := by
+    refine Measure.ext fun B _ => ?_
+    rw [Measure.restrict_apply MeasurableSet.of_discrete,
+      Measure.restrict_apply MeasurableSet.of_discrete]
+    have h₁ := prEvent_eq_evalDist m₁ (fun z => z ∈ B ∧ ¬bad z) Measurable.of_discrete
+    have h₂ := prEvent_eq_evalDist m₂ (fun z => z ∈ B ∧ ¬bad z) Measurable.of_discrete
+    exact h₁.symm.trans ((h (· ∈ B)).trans h₂)
+  have hval : ∀ m : OracleComp spec' X, wp m (fun z => if bad z then 1 else k z) =
+      ∫⁻ z, (if bad z then 1 else k z) ∂(𝒟[m]).restrict {z | ¬bad z} +
+        (1 - (𝒟[m]).restrict {z | ¬bad z} Set.univ) := by
+    intro m
+    rw [wp_eq_lintegral _ _ Measurable.of_discrete,
+      ← lintegral_add_compl _ (MeasurableSet.of_discrete : MeasurableSet {z | ¬bad z})]
+    congr 1
+    rw [setLIntegral_congr_fun (g := fun _ => 1) MeasurableSet.of_discrete
+        (fun z hz => ite_eq_left (not_not.1 hz)),
+      setLIntegral_one, prob_compl_eq_one_sub MeasurableSet.of_discrete,
+      Measure.restrict_apply_univ]
+  rw [hval m₁, hval m₂, hres]
+
+open Classical in
+/-- **Two handlers, up to a bad state.** At each query `t` from each good state `s`, suppose a
+postcondition at most one is worth, under the second handler, at most `ε t s` more than under the
+first handler when the first sees one on bad next states. If the first handler keeps bad states
+bad, the two runs of a computation are within the expected sum of `ε` over the queries the first
+run makes before its state turns bad, plus the probability that the first run ends in a bad
+state. -/
+theorem measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad_of_wp_le
+    [MeasurableSpace (α × σ)]
+    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
+    (ε : ι → σ → ℝ≥0∞)
+    (h_step : ∀ t s, ¬bad s → ∀ k : spec.Range t × σ → ℝ≥0∞, (∀ z, k z ≤ 1) →
+      wp ((impl₂ t).run s) k ≤
+        wp ((impl₁ t).run s) (fun z => if bad z.2 then 1 else k z) + ε t s)
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
+    (oa : OracleComp spec α) (s₀ : σ) :
+    measureETVDist ((simulateQ impl₁ oa).run s₀) ((simulateQ impl₂ oa).run s₀) ≤
+      PFunctor.FreeM.cursorSumUntil (handlerSpec impl₁) oa (fun _ s => decide (bad s))
+        (fun cursor => PFunctor.FreeM.headCharge ε cursor.residual) (fun _ _ => 0) s₀ +
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] := by
+  set slack := PFunctor.FreeM.cursorSumUntil (handlerSpec impl₁) oa (fun _ s => decide (bad s))
+    (fun cursor => PFunctor.FreeM.headCharge ε cursor.residual) (fun _ _ => 0) s₀ with hslack
+  -- every event is at most `slack + Pr[bad]` more likely in the second run
+  have key : ∀ p : α × σ → Prop, Pr{let z ← (simulateQ impl₂ oa).run s₀}[p z] ≤
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[p z] +
+        (slack + Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2]) := by
+    intro p
+    have hpost : ∀ (a : α) (s : σ), (if p (a, s) then (1 : ℝ≥0∞) else 0) ≤ 1 := fun a s => by
+      split_ifs <;> simp
+    have hcmp := PFunctor.FreeM.wpFold_le_wpFold_add_cursorSumUntil
+      (handlerSpec_monotone impl₁) (handlerSpec_additive impl₁) (handlerSpec impl₂)
+      (fun a s => if p (a, s) then (1 : ℝ≥0∞) else 0) oa (fun _ s => decide (bad s))
+      (fun cursor => PFunctor.FreeM.headCharge ε cursor.residual) (fun _ _ => 1)
+      (fun t next _ s hs => by
+        have h := h_step t s (of_decide_eq_false hs) (fun z => PFunctor.FreeM.wpFold
+          (handlerSpec impl₂) (next z.1) (fun a s => if p (a, s) then (1 : ℝ≥0∞) else 0) z.2)
+          fun z => wpFold_handlerSpec_le_one impl₂ (next z.1) hpost z.2
+        rw [handlerSpec_apply, handlerSpec_apply]
+        change _ ≤ _ + ε t s
+        simpa only [decide_eq_true_eq] using h)
+      s₀ fun _ => wpFold_handlerSpec_le_one impl₂ oa hpost s₀
+    rw [PFunctor.FreeM.cursorSumUntil_eq_add (handlerSpec_additive impl₁), wpFold_handlerSpec,
+      wpFold_handlerSpec, ← prEvent_eq_wp_indicator, ← prEvent_eq_wp_indicator] at hcmp
+    refine hcmp.trans (add_le_add_right (add_le_add_right ?_ _) _)
+    refine (PFunctor.FreeM.cursorSumUntil_const_le_wpFold (handlerSpec_monotone impl₁)
+      (fun s => decide (bad s)) 1 (fun t k s hs hk => ?_) oa s₀).trans_eq ?_
+    · rw [handlerSpec_apply, ← prEvent_eq_one_of_forall_mem_support _ _
+        (h_mono₁ t s (of_decide_eq_true hs)), prEvent_eq_wp_indicator]
+      refine wp_mono _ fun z => ?_
+      split_ifs with hz
+      · exact hk z.1 z.2 (decide_eq_true hz)
+      · exact zero_le
+    · rw [wpFold_handlerSpec, prEvent_eq_wp_indicator]
+      simp
+  refine iSup_le fun A => ?_
+  have hA (impl : QueryImpl spec (StateT σ (OracleComp spec'))) :
+      𝒟[(simulateQ impl oa).run s₀] A.1 = Pr{let z ← (simulateQ impl oa).run s₀}[z ∈ A.1] := by
+    have h := prEvent_eq_evalDist ((simulateQ impl oa).run s₀) (· ∈ A.1) A.2.mem
+    rw [Set.ofPred_mem_eq] at h
+    exact h.symm
+  rw [hA impl₁, hA impl₂]
+  refine ENNReal.absDiff_le_iff.2 ⟨?_, key _⟩
+  have hc := key fun z => ¬z ∈ A.1
+  rw [prEvent_not_eq_one_sub, prEvent_not_eq_one_sub] at hc
+  have hfin : 1 - Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.1] ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top tsub_le_self
+  refine (ENNReal.add_le_add_iff_right hfin).1 ?_
+  calc Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.1] +
+        (1 - Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.1]) = 1 :=
+        add_tsub_cancel_of_le (prEvent_le_one _)
+    _ = Pr{let z ← (simulateQ impl₂ oa).run s₀}[z ∈ A.1] +
+        (1 - Pr{let z ← (simulateQ impl₂ oa).run s₀}[z ∈ A.1]) :=
+        (add_tsub_cancel_of_le (prEvent_le_one _)).symm
+    _ ≤ Pr{let z ← (simulateQ impl₂ oa).run s₀}[z ∈ A.1] +
+        (1 - Pr{let z ← (simulateQ impl₁ oa).run s₀}[z ∈ A.1] +
+          (slack + Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2])) :=
+        add_le_add_right hc _
+    _ = _ := by ring
+
+open Classical in
+/-- **Two handlers within total variation, up to a bad state.** If the handlers are within total
+variation `ε t s` on each query `t` from each good state `s`, and the first keeps bad states bad,
+then the two runs of a computation are within the expected sum of `ε` over the queries the first
+run makes before its state turns bad, plus the probability that the first run ends in a bad
+state. -/
+theorem measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad [MeasurableSpace (α × σ)]
+    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
+    (ε : ι → σ → ℝ≥0∞)
+    (h_step : ∀ t s, ¬bad s →
+      letI : MeasurableSpace (spec.Range t × σ) := ⊤
+      measureETVDist ((impl₁ t).run s) ((impl₂ t).run s) ≤ ε t s)
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
+    (oa : OracleComp spec α) (s₀ : σ) :
+    measureETVDist ((simulateQ impl₁ oa).run s₀) ((simulateQ impl₂ oa).run s₀) ≤
+      PFunctor.FreeM.cursorSumUntil (handlerSpec impl₁) oa (fun _ s => decide (bad s))
+        (fun cursor => PFunctor.FreeM.headCharge ε cursor.residual) (fun _ _ => 0) s₀ +
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] :=
+  measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad_of_wp_le impl₁ impl₂ bad ε
+    (fun t s hs k hk => (wp_le_wp_add_of_measureETVDist_le _ _ (h_step t s hs) k hk).trans
+      (add_le_add_left (wp_mono _ fun z => by split_ifs <;> [exact hk z; exact le_rfl]) _))
+    h_mono₁ oa s₀
+
+/-- **Identical until bad**, the statement of `measureETVDist_simulateQ_run_le_prEvent_bad`
+without the hypothesis that the second handler keeps bad states bad: handlers that give every
+event the same probability on steps between good states are a case of the comparison up to a bad
+state with no charge. -/
+theorem measureETVDist_simulateQ_run_le_prEvent_bad_of_left_mono [MeasurableSpace (α × σ)]
+    (impl₁ impl₂ : QueryImpl spec (StateT σ (OracleComp spec'))) (bad : σ → Prop)
+    (h_agree : ∀ t s, ¬bad s → ∀ q : spec.Range t × σ → Prop,
+      Pr{let z ← (impl₁ t).run s}[q z ∧ ¬bad z.2] =
+        Pr{let z ← (impl₂ t).run s}[q z ∧ ¬bad z.2])
+    (h_mono₁ : ∀ t s, bad s → ∀ z ∈ support ((impl₁ t).run s), bad z.2)
+    (oa : OracleComp spec α) (s₀ : σ) :
+    measureETVDist ((simulateQ impl₁ oa).run s₀) ((simulateQ impl₂ oa).run s₀) ≤
+      Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] := by
+  classical
+  refine (measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad_of_wp_le impl₁ impl₂
+    bad (fun _ _ => 0) (fun t s hs k hk => ?_) h_mono₁ oa s₀).trans_eq ?_
+  · rw [add_zero, wp_ite_bad_eq_of_agree _ _ (fun z : spec.Range t × σ => bad z.2)
+      (h_agree t s hs)]
+    exact wp_mono _ fun z => by split_ifs <;> [exact hk z; exact le_rfl]
+  · rw [PFunctor.FreeM.cursorSumUntil_eq_zero (fun t s => handlerSpec_const impl₁ t 0 s) oa _ _ _
+      (fun cursor s => by cases cursor.residual <;> rfl) (fun _ _ => rfl) s₀, zero_add]
+
+
 /-- Two simulations whose handlers agree on good-to-good steps and keep bad states bad have
 output-state pairs within the probability of ending in a bad state in total variation. -/
 theorem measureETVDist_simulateQ_run_le_prEvent_bad [MeasurableSpace (α × σ)]
@@ -286,52 +499,24 @@ theorem measureETVDist_simulateQ_run_le_queryBoundP_mul_add_prEvent_bad
     (oa : OracleComp specκ α) {qS : ℕ} (h_qb : oa.IsQueryBoundP S qS) (s₀ : σ) :
     measureETVDist ((simulateQ impl₁ oa).run s₀) ((simulateQ impl₂ oa).run s₀) ≤
       qS * ε + Pr{let z ← (simulateQ impl₁ oa).run s₀}[bad z.2] := by
-  induction oa using OracleComp.inductionOn generalizing qS s₀ with
-  | pure a => simp
-  | query_bind t k ih =>
-    by_cases hb : bad s₀
-    · rw [prEvent_eq_one_of_forall_mem_support _ _ fun z hz =>
-        forall_mem_support_simulateQ_run_of_bad impl₁ bad h_mono₁ _ hb z hz]
-      exact (measureETVDist_le_one _ _).trans le_add_self
-    · rw [isQueryBoundP_query_bind_iff] at h_qb
-      obtain ⟨h_can, h_cont⟩ := h_qb
-      simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
-        OracleQuery.cont_query, id_map, StateT.run_bind]
-      let : MeasurableSpace (specκ.Range t × σ) := ⊤
-      set q' := if S t then qS - 1 else qS
-      have hmx : IsProbabilityMeasure 𝒟[(impl₁ t).run s₀] :=
-        ⟨evalDist_apply_univ_eq_one _⟩
-      have hswap : measureETVDist ((impl₁ t).run s₀ >>= fun us =>
-            (simulateQ impl₂ (k us.1)).run us.2)
-          ((impl₂ t).run s₀ >>= fun us => (simulateQ impl₂ (k us.1)).run us.2) ≤
-          if S t then ε else 0 := by
-        refine (measureETVDist_bind_le _ _ _ Measurable.of_discrete).trans ?_
-        split_ifs with hS
-        · exact h_step_S t hS s₀ hb
-        · rw [h_step_nS t hS s₀ hb, measureETVDist_self]
-      have hcont : measureETVDist ((impl₁ t).run s₀ >>= fun us =>
-            (simulateQ impl₁ (k us.1)).run us.2)
-          ((impl₁ t).run s₀ >>= fun us => (simulateQ impl₂ (k us.1)).run us.2) ≤
-          q' * ε + Pr{let z ← (impl₁ t).run s₀ >>= fun us =>
-            (simulateQ impl₁ (k us.1)).run us.2}[bad z.2] := by
-        refine (measureETVDist_bind_bind_le_lintegral _ _ _ Measurable.of_discrete
-          Measurable.of_discrete (fun us => q' * ε +
-            Pr{let z ← (simulateQ impl₁ (k us.1)).run us.2}[bad z.2])
-          (Filter.Eventually.of_forall fun us => ih us.1 (h_cont us.1) us.2)).trans_eq ?_
-        rw [lintegral_add_left measurable_const, lintegral_const, measure_univ, mul_one,
-          prEvent_bind_eq_lintegral_of_discrete]
-      calc _ ≤ _ := measureETVDist_triangle _ _ _
-        _ ≤ (q' * ε + Pr{let z ← (impl₁ t).run s₀ >>= fun us =>
-              (simulateQ impl₁ (k us.1)).run us.2}[bad z.2]) + if S t then ε else 0 :=
-            add_le_add hcont hswap
-        _ ≤ _ := by
-          split_ifs with hS
-          · have hpos : 0 < qS := h_can.resolve_left (not_not.2 hS)
-            have hq : ((qS - 1 : ℕ) : ℝ≥0∞) + 1 = qS := by
-              exact_mod_cast Nat.sub_add_cancel hpos
-            simp only [q', hS, ↓reduceIte]
-            rw [add_right_comm, ← hq, add_mul, one_mul]
-          · simp only [q', hS, ↓reduceIte, add_zero, le_refl]
+  classical
+  refine (measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad impl₁ impl₂ bad
+    (fun t _ => if S t then ε else 0) (fun t s hs => ?_) h_mono₁ oa s₀).trans
+    (add_le_add_left ?_ _)
+  · split_ifs with hS
+    · exact h_step_S t hS s hs
+    · simp only [h_step_nS t hS s hs, measureETVDist_self, le_refl]
+  · refine PFunctor.FreeM.cursorSumUntil_headCharge_le_of_isRollBound (B := ℕ)
+      (handlerSpec_monotone impl₁) (fun t qb => ¬S t ∨ 0 < qb)
+      (fun t qb => if S t then qb - 1 else qb) (fun s => decide (bad s))
+      (fun t _ => if S t then ε else 0) (fun (qb : ℕ) _ => (qb : ℝ≥0∞) * ε)
+      (fun t qb s hcan _ => ?_) oa qS h_qb s₀
+    rw [handlerSpec_const]
+    split_ifs with hS
+    · obtain ⟨qb, rfl⟩ : ∃ qb', qb = qb' + 1 :=
+        ⟨qb - 1, (Nat.sub_add_cancel (hcan.resolve_left (not_not.2 hS))).symm⟩
+      rw [Nat.add_sub_cancel, Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
+    · rw [zero_add]
 
 /-- **ε-perturbed identical until bad**, on outputs. -/
 theorem measureETVDist_simulateQ_run'_le_queryBoundP_mul_add_prEvent_bad [MeasurableSpace α]
