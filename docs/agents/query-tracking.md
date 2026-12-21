@@ -414,6 +414,15 @@ Measurably parameterized cost measures are families accepted by `evalDistKernel`
 writer tags carry their underlying measurable space through
 `ToMathlib/MeasureTheory/MeasurableSpace/TypeTags.lean`.
 
+## Bounding events along a run
+
+A cursor sum can charge a different amount at each step before a bad state.
+`measureETVDist_simulateQ_run_le_cursorSumUntil_add_prEvent_bad` compares two stateful
+handlers this way. Its first handler must keep bad states bad. At zero charge,
+`measureETVDist_simulateQ_run_le_prEvent_bad_of_left_mono` only needs agreement on good
+outcomes from good states. For log collisions the charge after `i` entries is bounded by
+`i` divided by the smallest answer count. Summing these charges gives the birthday bound.
+
 ## Three Cost Notions
 
 There are three distinct notions in the current API.
