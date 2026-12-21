@@ -5,13 +5,15 @@ Authors: Quang Dao
 -/
 
 module
-public import PolyFun.PFunctor.Free.Cursor.Fork
+public import PolyFun.PFunctor.Free.Cursor.AtCall
+public import PolyFun.PFunctor.Free.Measure.Fork
 public import ToMathlib.Data.ENNReal.SumSquares
 public import VCVio.OracleComp.Constructions.Fork.Basic
 public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
 public import VCVio.OracleComp.QueryTracking.Structures
 
 import VCVio.OracleComp.EvalDist.Measure
+import VCVio.ProgramLogic.Unary.HoareTriple
 
 /-!
 # Replay-Based Forking
@@ -20,7 +22,10 @@ This file proves a replay-style forking lemma using PolyFun's typed execution
 paths and occurrence contexts. A first path selects an oracle occurrence; the
 same context is then completed independently a second time. The shared prefix
 and both suffixes are intrinsic in `PFunctor.FreeM.Cursor.ForkView`, leaving the
-VCVio layer responsible only for probability and collision estimates.
+VCVio layer responsible for the selector and the application of the probability bound.
+`contextFork_eq_forkBy` identifies this implementation with a stopping-rule fork even
+when the selected call is absent. `sum_sq_prEvent_le_contextFork` uses the maximum mass
+of a single answer at the selected query.
 
 The accompanying `QueryLog` view is an erasure interface for applications such
 as Fiat--Shamir that state postconditions over transcripts.
@@ -348,6 +353,99 @@ theorem contextFork_eq_bind_withPath [DecidableEq ι] [∀ t, DecidableEq (spec.
       _ | located
     · rfl
     · rfl
+
+/-- Run `main`, select the index `s` of a query with input `i` from the output, and run what is
+left before that query once more. The result is the index and the two paths, or `none` when the
+output selects no index. -/
+def contextForkPaths [DecidableEq ι] (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1))) :
+    OracleComp spec (Option (Fin (qb i + 1) × PFunctor.FreeM.Path.Forked main)) :=
+  PFunctor.FreeM.forkBy main cf fun s => PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s
+
+/-- The success classifier of the fork. It returns the two outputs when the two runs receive
+different answers at the forked query and the second output selects the same index. -/
+def classifyFork [∀ t, DecidableEq (spec.Range t)] (main : OracleComp spec α) (qb : ι → ℕ)
+    (i : ι) (cf : α → Option (Fin (qb i + 1)))
+    (r : Fin (qb i + 1) × PFunctor.FreeM.Path.Forked main) : Option (α × α) :=
+  if r.2.Diverges ∧ cf (PFunctor.FreeM.output main r.2.snd) = some r.1 then
+    some (PFunctor.FreeM.output main r.2.fst, PFunctor.FreeM.output main r.2.snd)
+  else none
+
+open PFunctor.FreeM in
+/-- The indexed implementation computes the stopping-rule fork. If a selected call is
+absent the cut reaches a leaf, so the two paths cannot diverge. -/
+theorem contextFork_eq_forkBy [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1))) :
+    contextFork main qb i cf =
+      PFunctor.FreeM.map (fun result => result.bind (classifyFork main qb i cf))
+        (contextForkPaths main qb i cf) := by
+  rw [contextFork_eq_bind_withPath]
+  unfold contextForkPaths forkBy
+  rw [PFunctor.FreeM.map_bind]
+  apply congrArg (PFunctor.FreeM.bind (PFunctor.FreeM.withPath main))
+  funext path
+  cases hc : cf (output main path) with
+  | none => rfl
+  | some s =>
+    rw [← PFunctor.FreeM.comp_map]
+    dsimp only
+    cases hl : Cursor.locateAt? (P := spec.toPFunctor) i main path s with
+    | none =>
+      have hend : head? (Path.cut main (Cursor.atCall (P := spec.toPFunctor) i s) path).1.residual =
+          none := by
+        by_contra h
+        have hsome := (Cursor.locateAt?_isSome_iff_lt_occurrences i main path s).2
+          ((Path.head?_residual_cut_atCall_ne_none_iff i s main path).1 h)
+        simp [hl] at hsome
+      symm
+      apply Path.Pointed.map_rerun_of_terminal _ hend
+      intro pair h
+      change classifyFork main qb i cf (s, pair) = none
+      simp [classifyFork, h]
+    | some loc =>
+      dsimp only
+      rw [loc.rerun_cut, ← PFunctor.FreeM.comp_map, Cursor.Located.fork_eq_map_complete,
+        ← PFunctor.FreeM.comp_map, ← PFunctor.FreeM.comp_map]
+      apply congrArg (fun f => PFunctor.FreeM.map f loc.occurrence.complete)
+      funext second
+      change (if loc.completion.answer = second.answer then none
+        else if cf (output main loc.completion.path) = some s ∧
+            cf (output main second.path) = some s then
+          some (output main loc.completion.path, output main second.path) else none) =
+        (if loc.completion.answer ≠ second.answer ∧ cf (output main second.path) = some s then
+          some (output main loc.completion.path, output main second.path) else none)
+      rw [loc.path_eq, hc]
+      split_ifs <;> simp_all
+
+/-- A successful fork retains the shared cursor and both paths through its residual. -/
+theorem contextFork_success_paths [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1))) {x₁ x₂ : α}
+    (h : some (x₁, x₂) ∈ support (contextFork main qb i cf)) :
+    ∃ (s : Fin (qb i + 1)) (f : PFunctor.FreeM.Path.Forked main),
+      PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s f.1 = true ∧
+      f.Diverges ∧ cf x₁ = some s ∧ cf x₂ = some s ∧
+      x₁ = PFunctor.FreeM.output main f.fst ∧ x₂ = PFunctor.FreeM.output main f.snd := by
+  have heq := contextFork_eq_forkBy main qb i cf
+  rw [heq, PFunctor.FreeM.support_map] at h
+  obtain ⟨result, hresult, hEq⟩ := h
+  rcases result with _ | ⟨s, forked⟩
+  · cases hEq
+  have hcls : classifyFork main qb i cf (s, forked) = some (x₁, x₂) := hEq
+  rw [classifyFork] at hcls
+  split_ifs at hcls with hsucc
+  obtain ⟨hdiv, hcf₂⟩ := hsucc
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hcls)
+  obtain ⟨hcf₁, hcut⟩ := (PFunctor.FreeM.some_mem_support_forkBy_iff main cf
+    (fun s => PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s) s forked).1 hresult
+  obtain ⟨a, v₁, v₂, r₁, r₂, hhead, hne, htr₁, htr₂⟩ := forked.exists_trace_eq_of_diverges hdiv
+  have hstop : PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s forked.1 = true := by
+    have hor := PFunctor.FreeM.Path.stop_cut_or_head?_residual_cut main
+      (PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s) forked.fst
+    rw [hcut] at hor
+    exact hor.resolve_right (by rw [hhead]; exact Option.some_ne_none a)
+  exact ⟨s, forked, hstop, hdiv, hcf₁, hcf₂, rfl, rfl⟩
 
 /-- Every supported rich witness carries a supported second completion and
 the pure success conditions checked by the contextual fork. -/
@@ -812,9 +910,85 @@ theorem prEvent_guardedContextFork_eq_contextFork_component [DecidableEq ι]
         · exact (prEvent_classifyForkView_component_eq_zero_of_ne
             main qb i cf t s locatedDynamic hts).symm
 
-/-- Direct probability bound for the canonical semantic context fork. The
-program manipulation is discharged by PolyFun; this theorem contains only
-the finite selector aggregation and the usual Cauchy--Schwarz estimate. -/
+/-- The probability of an event is the fold of the integration spec at its indicator. -/
+theorem prEvent_eq_wpFold_lintegral [OracleSpec.AnswerMeasure spec] {β : Type}
+    (oa : OracleComp spec β) (p : β → Prop) [DecidablePred p] :
+    Pr{let x ← oa}[p x] =
+      PFunctor.FreeM.wpFold
+        (@PFunctor.OpSpec.lintegral spec.toPFunctor (fun _ => ⊤)
+          OracleSpec.AnswerMeasure.toMeasure)
+        oa (fun x => if p x then 1 else 0) := by
+  rw [ProgramLogic.prEvent_eq_wp_indicator, ProgramLogic.wp_eq_wpFold]
+
+/-- A uniform answer measure on a finite type gives each answer the inverse cardinality. -/
+theorem _root_.OracleSpec.AnswerMeasure.IsUniformAt.toMeasure_singleton
+    [OracleSpec.AnswerMeasure spec] (i : ι)
+    [OracleSpec.AnswerMeasure.IsUniformAt spec i] [Fintype (spec.Range i)] (b : spec.Range i) :
+    OracleSpec.AnswerMeasure.toMeasure (spec := spec) i {b} =
+      (Fintype.card (spec.Range i) : ℝ≥0∞)⁻¹ := by
+  let : MeasurableSpace (spec.Range i) := ⊤
+  have : Nonempty (spec.Range i) := ⟨b⟩
+  rw [OracleSpec.AnswerMeasure.IsUniformAt.toMeasure_eq_uniformOn,
+    ProbabilityTheory.uniformOn_univ_apply_singleton]
+
+/-- **The additive forking bound.** If every run whose output selects `s` makes more than `s`
+queries with input `i`, then the sum over `s` of the squared probability that the output selects
+`s` is at most the probability that the fork succeeds plus the probability that the output
+selects an index, multiplied by the largest allowed answer mass `c`. -/
+theorem sum_sq_prEvent_le_contextFork [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
+    [OracleSpec.AnswerMeasure spec]
+    (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
+    {c : ℝ≥0∞} (hc : ∀ b, OracleSpec.AnswerMeasure.toMeasure (spec := spec) i {b} ≤ c)
+    (cf : α → Option (Fin (qb i + 1)))
+    (hreach : PathCfReachable main qb i cf) :
+    ∑ s, Pr{let x ← main}[cf x = some s] ^ 2 ≤
+      Pr{let r ← contextFork main qb i cf}[r.isSome] +
+        c * ∑ s, Pr{let x ← main}[cf x = some s] := by
+  let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
+  have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
+  have key := PFunctor.FreeM.forking_bound (P := spec.toPFunctor)
+    (fun a => OracleSpec.AnswerMeasure.toMeasure (spec := spec) a) main cf
+    (fun s => PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s)
+    (c := c)
+    (fun s cursor hstop a ha b => by
+      rw [PFunctor.FreeM.Cursor.head?_residual_of_atCall hstop] at ha
+      cases ha
+      exact hc b)
+    (fun s path hs =>
+      (PFunctor.FreeM.Path.head?_residual_cut_atCall_ne_none_iff i s main path).2
+        ((PFunctor.FreeM.Cursor.locateAt?_isSome_iff_lt_occurrences i main path s).1
+          (hreach path s hs)))
+  have hmain : ∀ s : Fin (qb i + 1), Pr{let x ← main}[cf x = some s] =
+      PFunctor.FreeM.wpFold
+        (PFunctor.OpSpec.lintegral fun a => OracleSpec.AnswerMeasure.toMeasure (spec := spec) a)
+        main (fun x => if cf x = some s then 1 else 0) :=
+    fun s => prEvent_eq_wpFold_lintegral main fun x => cf x = some s
+  have hfork : Pr{let r ← contextFork main qb i cf}[r.isSome] =
+      PFunctor.FreeM.wpFold
+        (PFunctor.OpSpec.lintegral fun a => OracleSpec.AnswerMeasure.toMeasure (spec := spec) a)
+        (PFunctor.FreeM.forkBy main cf fun s =>
+          PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i s)
+        (fun result => result.elim 0 fun r =>
+          Set.indicator {forked : PFunctor.FreeM.Path.Forked main |
+            forked.Diverges ∧ cf (PFunctor.FreeM.output main forked.snd) = some r.1}
+            1 r.2) := by
+    rw [contextFork_eq_forkBy main qb i cf]
+    change Pr{let r ← (fun result => result.bind (classifyFork main qb i cf)) <$>
+      contextForkPaths main qb i cf}[r.isSome] = _
+    rw [prEvent_map, prEvent_eq_wpFold_lintegral]
+    refine congrArg _ (funext fun result => ?_)
+    cases result with
+    | none => rfl
+    | some r =>
+      by_cases h : r.2.Diverges ∧ cf (PFunctor.FreeM.output main r.2.snd) = some r.1
+      · simp [classifyFork, h]
+      · simp [classifyFork, h]
+  simp only [hmain, hfork]
+  exact key
+
+/-- Direct probability bound for the canonical context fork. With `acc` the probability that the
+output selects an index, `q` the number of indices and `h` the number of answers, the fork
+succeeds with probability at least `acc * (acc / q - 1 / h)`. -/
 theorem le_prEvent_isSome_contextFork [DecidableEq ι] [∀ t, DecidableEq (spec.Range t)]
     [OracleSpec.AnswerMeasure spec]
     (main : OracleComp spec α) (qb : ι → ℕ) (i : ι)
@@ -830,20 +1004,17 @@ theorem le_prEvent_isSome_contextFork [DecidableEq ι] [∀ t, DecidableEq (spec
   set h : ℝ≥0∞ := ↑(Fintype.card (spec.Range i))
   have hsum : (∑ s, ps s) ≠ ⊤ :=
     ne_top_of_le_ne_top one_ne_top (sum_prEvent_eq_some_le_one main cf)
-  have hcard : ((Finset.univ : Finset (Fin (qb i + 1))).card : ℝ≥0∞) =
-      ((qb i + 1 : ℕ) : ℝ≥0∞) := by simp
-  calc
-    (∑ s, ps s) * ((∑ s, ps s) / ((qb i + 1 : ℕ) : ℝ≥0∞) - h⁻¹)
-        ≤ ∑ s, (ps s ^ 2 - ps s / h) := by
-          have hbound := ENNReal.mul_tsub_inv_le_sum_sq_sub_div univ ps h hsum
-          rwa [hcard] at hbound
-    _ ≤ ∑ s, Pr{let r ← guardedContextFork main qb i cf s}[r.isSome] :=
-          Finset.sum_le_sum fun s _ =>
-            sq_sub_div_le_prEvent_guardedContextFork main qb i cf hreach s
-    _ = ∑ s, Pr{let r ← contextFork main qb i cf}[r.map (cf ∘ Prod.fst) = some (some s)] :=
-          Finset.sum_congr rfl fun s _ =>
-            prEvent_guardedContextFork_eq_contextFork_component main qb i cf s
-    _ ≤ _ := sum_prEvent_option_map_eq_some_le_isSome _ _
+  have hcs : (∑ s, ps s) * ((∑ s, ps s) / ((qb i + 1 : ℕ) : ℝ≥0∞)) ≤ ∑ s, ps s ^ 2 := by
+    have := ENNReal.sq_sum_div_card_le_sum_sq Finset.univ ps
+    rwa [Finset.card_univ, Fintype.card_fin, sq, mul_div_assoc] at this
+  calc (∑ s, ps s) * ((∑ s, ps s) / ((qb i + 1 : ℕ) : ℝ≥0∞) - h⁻¹)
+      = (∑ s, ps s) * ((∑ s, ps s) / ((qb i + 1 : ℕ) : ℝ≥0∞)) - (∑ s, ps s) * h⁻¹ :=
+        ENNReal.mul_sub fun _ _ => hsum
+    _ ≤ ∑ s, ps s ^ 2 - h⁻¹ * ∑ s, ps s := by
+        rw [mul_comm (∑ s, ps s) h⁻¹]
+        exact tsub_le_tsub_right hcs _
+    _ ≤ _ := tsub_le_iff_right.2 (sum_sq_prEvent_le_contextFork main qb i
+      (fun b => (OracleSpec.AnswerMeasure.IsUniformAt.toMeasure_singleton i b).le) cf hreach)
 
 end eventBounds
 
