@@ -113,12 +113,10 @@ pool.
 
 ## Quadratic forks: seeded vs replay
 
-The distinction is what gets pre-sampled. Seeding is uniform — it pre-samples *every* oracle family
-within the budget, which is clean when the adversary talks only to the forked oracle and awkward
-when it also consumes ambient randomness. Replay pre-samples only the forked family and answers
-ambient randomness live, which is the shape of a Fiat–Shamir EUF-CMA adversary (hash queries are
-the forked family; signing queries are ambient randomness through the simulator). Hence the
-Fiat–Shamir consumer in
+Seeding draws a list of answers for each requested family. Replay runs the program
+once, selects a call from its output, and completes the residual at that call a second time.
+All queries before the cut are shared. Queries from the cut onward, including ambient
+randomness, run again. The Fiat–Shamir consumer in
 [`VCVio/CryptoFoundations/FiatShamir/Sigma/Fork.lean`](../../VCVio/CryptoFoundations/FiatShamir/Sigma/Fork.lean)
 uses replay. A Hoare-triple wrapper for the seeded form is in
 [`VCVio/ProgramLogic/SeededFork.lean`](../../VCVio/ProgramLogic/SeededFork.lean).
@@ -127,6 +125,12 @@ Replay's shared prefix is intrinsic: `PFunctor.FreeM.Cursor.ForkView` bundles on
 context with two completions, so the prefix cannot drift — it is a field of the type both
 completions are indexed by. Its one side condition, `PathCfReachable`, says that whenever the
 selector fires it names a query the run actually made.
+
+The executable locator counts down to the chosen call. `contextFork_eq_forkBy` identifies
+the entire classified program with PolyFun's stopping-rule fork, including the case of
+a missing call. `contextFork_success_paths` retains the common cursor. The additive
+bound `sum_sq_prEvent_le_contextFork` needs only a cap on the mass of each answer at that
+call. For uniform answers the cap is the reciprocal of the answer count.
 
 ## Coordinate-wise forking
 
