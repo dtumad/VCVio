@@ -76,8 +76,8 @@ requirement authoritative over their inherited pins and makes
 `lake update --keep-toolchain` idempotent.
 -/
 require PolyFun from git
-  "https://github.com/Verified-zkEVM/PolyFun" @
-  "606405cb07b483b276a9c8ff02d3649c2f9a783f"
+  "https://github.com/dtumad/PolyFun" @
+  "355fe0bd2e8e68fc6eac4f2b140079ffbde387fe"
 
 /-
 The Mathlib-only quantum foundation (matrix maps, instruments, registers,

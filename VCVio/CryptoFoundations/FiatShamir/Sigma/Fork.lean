@@ -9,6 +9,7 @@ module
 public import VCVio.CryptoFoundations.FiatShamir.QueryBounds
 public import VCVio.CryptoFoundations.FiatShamir.Sigma
 public import VCVio.CryptoFoundations.ReplayFork
+import PolyFun.PFunctor.Free.Cursor.Stopping
 public import VCVio.CryptoFoundations.SeededFork
 
 /-!
@@ -462,11 +463,8 @@ variable [DecidableEq M] [DecidableEq Commit]
 
 /-! ### Per-step support characterizations
 
-Two thin lemmas that describe the support of a single step of the layered simulation
-`(simulateQ loggingOracle (((unifForward + roImpl) t).run (c₀, l₀))).run`. Used by the
-1-state and 2-state preservation helpers below to do *all* per-step case analysis in
-one place. The `Sum.inl` step always issues a forwarded uniform query and logs it; the
-`Sum.inr` step branches on whether the cache already contains the asked hash point. -/
+A forwarded uniform query records its answer. A random-oracle query emits a challenge
+event exactly when the requested input is absent from the cache. -/
 
 private lemma support_step_inl
     (n : ℕ) (s : SimState M Commit Chal)
@@ -538,11 +536,8 @@ private lemma support_step_inr
 
 /-! ### Layered preservation helpers
 
-Two skeletons that capture the entire structural induction `OracleComp.inductionOn`
-on `Y` for the layered simulation. All five Coupling lemmas below boil down to writing
-the per-step preservation in *three* concrete cases (Sum.inl, Sum.inr cache hit, Sum.inr
-cache miss) using the support characterizations above; the inductive bookkeeping is
-factored out once. -/
+The invariant tracks the simulator state together with the outer log. A forwarded uniform
+query and a cache miss each append one event. A cache hit leaves the log unchanged. -/
 
 private theorem preservesInv_layered {γ : Type}
     (Inv : SimState M Commit Chal → QueryLog (wrappedSpec Chal) → Prop)
@@ -733,335 +728,106 @@ private theorem queryLog_cache_outer_lockstep {γ : Type}
                 rw [hk, getQueryValue?_wrappedChallengeEntry_succ, hk_eq]
                 exact hlogω
 
-/- Prefix monotonicity: running `(simulateQ (unifForward + roImpl) Y).run (c₀, l₀)` produces a
-final simulator state whose `queryLog` component extends `l₀`. The resulting list always
-starts with the initial `l₀`: cache misses only append entries, and cache hits plus
-`unifForward`-forwarded queries never touch `l₀`. Used by `inner_prefix_det` to fix the first
-`l₀.length` positions of the final `queryLog`. -/
-private theorem queryLog_extends_l₀
-    {γ : Type} (Y : OracleComp (unifSpec + (M × Commit →ₒ Chal)) γ)
-    (c₀ : (M × Commit →ₒ Chal).QueryCache) (l₀ : List (M × Commit))
-    {z : γ × SimState M Commit Chal}
-    {outerLog : QueryLog (wrappedSpec Chal)}
-    (h : (z, outerLog) ∈ support
-      ((simulateQ (wrappedSpec Chal).loggingOracle
-        ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run
-          (c₀, l₀))).run)) :
-    z.2.2.take l₀.length = l₀ := by
-  classical
-  induction Y using OracleComp.inductionOn generalizing c₀ l₀ z outerLog with
+open PFunctor.FreeM in
+/-- Before a challenge request, all completions have the same log of misses through
+that request. The input is known before the challenge is sampled. -/
+private def FixedMissPrefix {M Commit Chal γ : Type} (offset : ℕ)
+    (t : OracleComp (wrappedSpec Chal) (γ × SimState M Commit Chal)) : Prop :=
+  ∀ c : Cursor t, head? c.residual = some (Sum.inr ()) →
+    ∀ p q : Path c.residual,
+      let n := offset + PFunctor.TraceList.occurrences (Sum.inr ()) c.trace + 1
+      (output c.residual p).2.2.take n = (output c.residual q).2.2.take n
+
+private theorem fixedMissPrefix {γ : Type}
+    (Y : OracleComp (unifSpec + (M × Commit →ₒ Chal)) γ)
+    (cache : (M × Commit →ₒ Chal).QueryCache) (log : List (M × Commit)) :
+    FixedMissPrefix log.length
+      ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run (cache, log)) := by
+  induction Y using OracleComp.inductionOn generalizing cache log with
   | pure x =>
-      simp only [simulateQ_pure, StateT.run_pure, WriterT.run_pure',
-        support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h
-      obtain ⟨hz_eq, _⟩ := h
-      rw [hz_eq]
-      exact List.take_length
+      rw [simulateQ_pure, StateT.run_pure]
+      unfold FixedMissPrefix
+      refine PFunctor.FreeM.Cursor.forall_pure_iff.mpr ?_
+      intro h
+      cases h
   | query_bind t oa ih =>
-      rw [run_simulateQ_query_bind, simulateQ_bind, WriterT.run_bind', support_bind] at h
-      simp only [Set.mem_iUnion, support_map, Set.mem_image] at h
-      obtain ⟨us_w, hus_w, pw, hpw, hz_eq⟩ := h
-      obtain ⟨hzeq, _⟩ := Prod.mk.inj hz_eq
-      subst hzeq
+      rw [run_simulateQ_query_bind]
       cases t with
       | inl n =>
-          rw [support_step_inl] at hus_w
-          obtain ⟨u, rfl⟩ := hus_w
-          exact ih u c₀ l₀ hpw
+          rw [QueryImpl.add_apply_inl, unifForward_run, bind_assoc]
+          change FixedMissPrefix log.length (PFunctor.FreeM.liftBind
+            (P := (wrappedSpec Chal).toPFunctor) (Sum.inl n) fun u =>
+              (simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) (oa u)).run
+                (cache, log))
+          unfold FixedMissPrefix
+          refine PFunctor.FreeM.Cursor.forall_liftBind_iff.mpr ?_
+          refine ⟨(fun h => by cases h), ?_⟩
+          intro u c h p q
+          rw [PFunctor.FreeM.Cursor.trace_down]
+          erw [PFunctor.TraceList.occurrences_cons_of_ne (P := (wrappedSpec Chal).toPFunctor)
+            (by simp : Sum.inl n ≠ Sum.inr ()) u c.trace]
+          exact ih u cache log c h p q
       | inr mc =>
-          rw [support_step_inr] at hus_w
-          rcases hus_w with ⟨v, _, rfl⟩ | ⟨_, v, rfl⟩
-          · exact ih v c₀ l₀ hpw
-          · calc pw.1.2.2.take l₀.length
-                = (pw.1.2.2.take (l₀ ++ [mc]).length).take l₀.length := by
-                    rw [List.take_take, min_eq_left (by simp [List.length_append])]
-              _ = (l₀ ++ [mc]).take l₀.length := by
-                    rw [ih v (c₀.cacheQuery mc v) (l₀ ++ [mc]) hpw]
-              _ = l₀ := List.take_left
+          rw [QueryImpl.add_apply_inr]
+          cases hc : cache mc with
+          | some v =>
+              rw [roImpl_run_some M mc cache log v hc, pure_bind]
+              exact ih v cache log
+          | none =>
+              rw [roImpl_run_none M mc cache log hc, bind_assoc]
+              change FixedMissPrefix log.length (PFunctor.FreeM.liftBind
+                (P := (wrappedSpec Chal).toPFunctor) (Sum.inr ()) fun v =>
+                  (simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) (oa v)).run
+                    (cache.cacheQuery mc v, log ++ [mc]))
+              unfold FixedMissPrefix
+              refine PFunctor.FreeM.Cursor.forall_liftBind_iff.mpr ?_
+              constructor
+              · rintro _ ⟨v, p⟩ ⟨w, q⟩
+                have hext (u : Chal) (path : PFunctor.FreeM.Path
+                    ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) (oa u)).run
+                      (cache.cacheQuery mc u, log ++ [mc]))) :
+                    (PFunctor.FreeM.output _ path).2.2.take (log.length + 1) = log ++ [mc] := by
+                  have h := replayPathResult_mem_support_replayFirstRun _ path
+                    (mem_support_replayFirstPath _ path)
+                  obtain ⟨tail, he⟩ := (queryLog_cache_outer_lockstep M (oa u)
+                    (cache.cacheQuery mc u) (log ++ [mc]) h).1
+                  change (PFunctor.FreeM.output _ path).2.2 = log ++ [mc] ++ tail at he
+                  rw [he, ← show (log ++ [mc]).length = log.length + 1 by simp, List.take_left]
+                exact (hext v p).trans (hext w q).symm
+              · intro v c h p q
+                rw [PFunctor.FreeM.Cursor.trace_down]
+                erw [PFunctor.TraceList.occurrences_cons_self (P := (wrappedSpec Chal).toPFunctor)
+                  (Sum.inr ()) v c.trace]
+                simpa only [List.length_append, List.length_singleton, Nat.add_right_comm,
+                  Nat.add_assoc, Nat.add_comm] using!
+                    ih v (cache.cacheQuery mc v) (log ++ [mc]) c h p q
 
-/- Outer-log prefix-determinism for `runTrace`'s inner simulation. If the two outer
-logs share a common prefix `p` (with `#{Sum.inr ()} = j` in `p`), then the first
-`l₀.length + j` positions of the final internal `queryLog`s coincide. This is the
-bisimulation up to the focused query used by
-`runTrace_target_eq_of_mem_contextFork`: a common outer prefix fixes the
-adversary's state (and hence the next cache-miss input) through that query. -/
-private theorem inner_prefix_det
-    {γ : Type} (Y : OracleComp (unifSpec + (M × Commit →ₒ Chal)) γ)
-    (c₀ : (M × Commit →ₒ Chal).QueryCache) (l₀ : List (M × Commit))
+open PFunctor.FreeM in
+private theorem inner_prefix_det_one_more_inr {γ : Type}
+    (Y : OracleComp (unifSpec + (M × Commit →ₒ Chal)) γ)
     {z₁ z₂ : γ × SimState M Commit Chal}
     {outerLog₁ outerLog₂ : QueryLog (wrappedSpec Chal)}
-    (h₁ : (z₁, outerLog₁) ∈ support
-      ((simulateQ (wrappedSpec Chal).loggingOracle
-        ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run
-          (c₀, l₀))).run))
-    (h₂ : (z₂, outerLog₂) ∈ support
-      ((simulateQ (wrappedSpec Chal).loggingOracle
-        ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run
-          (c₀, l₀))).run))
-    (p suffix₁ suffix₂ : QueryLog (wrappedSpec Chal))
-    (hlog₁ : outerLog₁ = p ++ suffix₁)
-    (hlog₂ : outerLog₂ = p ++ suffix₂) :
-    z₁.2.2.take (l₀.length + p.countQ (· = Sum.inr ())) =
-      z₂.2.2.take (l₀.length + p.countQ (· = Sum.inr ())) := by
-  classical
-  induction Y using OracleComp.inductionOn generalizing
-      c₀ l₀ z₁ z₂ outerLog₁ outerLog₂ p suffix₁ suffix₂ with
-  | pure x =>
-      simp only [simulateQ_pure, StateT.run_pure, simulateQ_pure, WriterT.run_pure',
-        support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h₁ h₂
-      obtain ⟨hz₁_eq, houter₁'⟩ := h₁
-      obtain ⟨hz₂_eq, _⟩ := h₂
-      rw [houter₁'] at hlog₁
-      have hp_empty : p = [] := by
-        cases p with
-        | nil => rfl
-        | cons _ _ => simp at hlog₁
-      subst hp_empty
-      simp only [QueryLog.countQ, QueryLog.getQ_nil, List.length_nil, add_zero]
-      rw [hz₁_eq, hz₂_eq]
-  | query_bind t oa ih =>
-      rw [run_simulateQ_query_bind, simulateQ_bind, WriterT.run_bind',
-        support_bind] at h₁ h₂
-      simp only [Set.mem_iUnion, support_map, Set.mem_image] at h₁ h₂
-      obtain ⟨us_w₁, hus_w₁, pw₁, hpw₁, hz_eq₁⟩ := h₁
-      obtain ⟨us_w₂, hus_w₂, pw₂, hpw₂, hz_eq₂⟩ := h₂
-      have hz_eq'₁ : (pw₁.1, us_w₁.2 ++ pw₁.2) = (z₁, outerLog₁) := hz_eq₁
-      have hz_eq'₂ : (pw₂.1, us_w₂.2 ++ pw₂.2) = (z₂, outerLog₂) := hz_eq₂
-      obtain ⟨rfl, hz_eq2₁⟩ := Prod.mk.inj hz_eq'₁
-      obtain ⟨rfl, hz_eq2₂⟩ := Prod.mk.inj hz_eq'₂
-      have houter₁_eq : us_w₁.2 ++ pw₁.2 = p ++ suffix₁ := hz_eq2₁.trans hlog₁
-      have houter₂_eq : us_w₂.2 ++ pw₂.2 = p ++ suffix₂ := hz_eq2₂.trans hlog₂
-      cases t with
-      | inl n =>
-          rw [support_step_inl] at hus_w₁ hus_w₂
-          obtain ⟨u₁, rfl⟩ := hus_w₁
-          obtain ⟨u₂, rfl⟩ := hus_w₂
-          cases p with
-          | nil =>
-              simp only [QueryLog.countQ, QueryLog.getQ_nil, List.length_nil, add_zero]
-              have h₁' : pw₁.1.2.2.take l₀.length = l₀ :=
-                queryLog_extends_l₀ (M := M) (Commit := Commit) (Chal := Chal)
-                  (oa u₁) c₀ l₀ hpw₁
-              have h₂' : pw₂.1.2.2.take l₀.length = l₀ :=
-                queryLog_extends_l₀ (M := M) (Commit := Commit) (Chal := Chal)
-                  (oa u₂) c₀ l₀ hpw₂
-              rw [h₁', h₂']
-          | cons p_head p_tail =>
-              simp only [List.cons_append, List.cons.injEq]
-                at houter₁_eq houter₂_eq
-              obtain ⟨hhead₁, htail₁⟩ := houter₁_eq
-              obtain ⟨hhead₂, htail₂⟩ := houter₂_eq
-              have hu_eq : u₁ = u₂ := by
-                obtain ⟨_, hheq⟩ := Sigma.mk.inj (hhead₁.trans hhead₂.symm)
-                exact eq_of_heq hheq
-              subst hu_eq
-              have hpH_fst : p_head.1 ≠ Sum.inr () := by
-                rw [← hhead₁]
-                intro h
-                cases h
-              have hp_count :
-                  QueryLog.countQ (spec := wrappedSpec Chal) (p_head :: p_tail)
-                      (· = Sum.inr ()) =
-                    QueryLog.countQ (spec := wrappedSpec Chal) p_tail (· = Sum.inr ()) := by
-                simp [QueryLog.countQ, QueryLog.getQ_cons, hpH_fst]
-              rw [hp_count]
-              exact ih u₁ c₀ l₀ hpw₁ hpw₂ p_tail suffix₁ suffix₂ htail₁ htail₂
-      | inr mc =>
-          rw [support_step_inr] at hus_w₁ hus_w₂
-          rcases hus_w₁ with ⟨v₁, hsome₁, rfl⟩ | ⟨hnone₁, v₁, rfl⟩
-          · rcases hus_w₂ with ⟨v₂, hsome₂, rfl⟩ | ⟨hnone₂, v₂, rfl⟩
-            · dsimp only at hsome₁ hsome₂
-              rw [hsome₁] at hsome₂
-              obtain rfl := Option.some.inj hsome₂
-              exact ih v₁ c₀ l₀ hpw₁ hpw₂ p suffix₁ suffix₂ houter₁_eq houter₂_eq
-            · dsimp only at hsome₁ hnone₂
-              rw [hsome₁] at hnone₂
-              contradiction
-          · rcases hus_w₂ with ⟨v₂, hsome₂, rfl⟩ | ⟨hnone₂, v₂, rfl⟩
-            · dsimp only at hnone₁ hsome₂
-              rw [hnone₁] at hsome₂
-              contradiction
-            · change Chal at v₁ v₂
-              cases p with
-              | nil =>
-                  simp only [QueryLog.countQ, QueryLog.getQ_nil, List.length_nil, add_zero]
-                  have take_eq : ∀ (v : Chal)
-                      (pw : (γ × SimState M Commit Chal) × QueryLog (wrappedSpec Chal)),
-                      pw ∈ support ((simulateQ (wrappedSpec Chal).loggingOracle
-                        ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal)
-                          (oa v)).run (c₀.cacheQuery mc v, l₀ ++ [mc]))).run) →
-                      pw.1.2.2.take l₀.length = l₀ := fun v pw h => by
-                    have hext := queryLog_extends_l₀ (M := M) (Commit := Commit) (Chal := Chal)
-                      (oa v) (c₀.cacheQuery mc v) (l₀ ++ [mc]) h
-                    calc pw.1.2.2.take l₀.length
-                        = (pw.1.2.2.take (l₀ ++ [mc]).length).take l₀.length := by
-                            rw [List.take_take, min_eq_left (by simp [List.length_append])]
-                      _ = (l₀ ++ [mc]).take l₀.length := by rw [hext]
-                      _ = l₀ := List.take_left
-                  rw [take_eq v₁ pw₁ hpw₁, take_eq v₂ pw₂ hpw₂]
-              | cons p_head p_tail =>
-                  simp only [List.cons_append, List.cons.injEq]
-                    at houter₁_eq houter₂_eq
-                  obtain ⟨hhead₁, htail₁⟩ := houter₁_eq
-                  obtain ⟨hhead₂, htail₂⟩ := houter₂_eq
-                  have hv_eq : v₁ = v₂ := by
-                    obtain ⟨_, hheq⟩ := Sigma.mk.inj (hhead₁.trans hhead₂.symm)
-                    exact eq_of_heq hheq
-                  subst hv_eq
-                  have hpH_fst : p_head.1 = Sum.inr () := by
-                    simpa using congrArg Sigma.fst hhead₁.symm
-                  have hp_count :
-                      QueryLog.countQ (spec := wrappedSpec Chal) (p_head :: p_tail)
-                          (· = Sum.inr ()) =
-                        QueryLog.countQ (spec := wrappedSpec Chal) p_tail (· = Sum.inr ()) + 1 := by
-                    simp [QueryLog.countQ, QueryLog.getQ_cons, hpH_fst]
-                  rw [hp_count]
-                  have hlen_eq : l₀.length +
-                        (QueryLog.countQ (spec := wrappedSpec Chal) p_tail (· = Sum.inr ()) + 1) =
-                      (l₀ ++ [mc]).length +
-                        QueryLog.countQ (spec := wrappedSpec Chal) p_tail (· = Sum.inr ()) := by
-                    have : (l₀ ++ [mc]).length = l₀.length + 1 := by
-                      simp [List.length_append]
-                    lia
-                  rw [hlen_eq]
-                  exact ih v₁ (c₀.cacheQuery mc v₁) (l₀ ++ [mc])
-                    hpw₁ hpw₂ p_tail suffix₁ suffix₂ htail₁ htail₂
-
-/- One-more-step extension of `inner_prefix_det`: if the outer logs of two runs share the
-prefix `p ++ [⟨Sum.inr (), v_i⟩]` (allowing the values `v₁, v₂` at position `|p|` to differ),
-then the internal `queryLog`s coincide for one more entry than `inner_prefix_det` guarantees,
-namely up to position `l₀.length + p.countQ(· = Sum.inr ()) + 1`. The extra entry is the
-input `mc` of the next cache-miss query issued by the adversary: its value is determined by
-the adversary's state after consuming the shared prefix `p`, which is common to both runs. -/
-private theorem inner_prefix_det_one_more_inr
-    {γ : Type} (Y : OracleComp (unifSpec + (M × Commit →ₒ Chal)) γ)
-    (c₀ : (M × Commit →ₒ Chal).QueryCache) (l₀ : List (M × Commit))
-    {z₁ z₂ : γ × SimState M Commit Chal}
-    {outerLog₁ outerLog₂ : QueryLog (wrappedSpec Chal)}
-    (h₁ : (z₁, outerLog₁) ∈ support
-      ((simulateQ (wrappedSpec Chal).loggingOracle
-        ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run
-          (c₀, l₀))).run))
-    (h₂ : (z₂, outerLog₂) ∈ support
-      ((simulateQ (wrappedSpec Chal).loggingOracle
-        ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run
-          (c₀, l₀))).run))
+    (h₁ : (z₁, outerLog₁) ∈ support (replayFirstRun
+      ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run (∅, []))))
+    (h₂ : (z₂, outerLog₂) ∈ support (replayFirstRun
+      ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run (∅, []))))
     (p : QueryLog (wrappedSpec Chal))
     {v₁ v₂ : Chal} {rest₁ rest₂ : QueryLog (wrappedSpec Chal)}
     (hlog₁ : outerLog₁ = p ++ (⟨Sum.inr (), v₁⟩ :: rest₁))
     (hlog₂ : outerLog₂ = p ++ (⟨Sum.inr (), v₂⟩ :: rest₂)) :
-    z₁.2.2.take (l₀.length + p.countQ (· = Sum.inr ()) + 1) =
-      z₂.2.2.take (l₀.length + p.countQ (· = Sum.inr ()) + 1) := by
-  classical
-  induction Y using OracleComp.inductionOn generalizing
-      c₀ l₀ z₁ z₂ outerLog₁ outerLog₂ p v₁ v₂ rest₁ rest₂ with
-  | pure x =>
-      simp only [simulateQ_pure, StateT.run_pure, simulateQ_pure, WriterT.run_pure',
-        support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at h₁
-      obtain ⟨_, houter₁'⟩ := h₁
-      rw [houter₁'] at hlog₁
-      simp at hlog₁
-  | query_bind t oa ih =>
-      rw [run_simulateQ_query_bind, simulateQ_bind, WriterT.run_bind',
-        support_bind] at h₁ h₂
-      simp only [Set.mem_iUnion, support_map, Set.mem_image] at h₁ h₂
-      obtain ⟨us_w₁, hus_w₁, pw₁, hpw₁, hz_eq₁⟩ := h₁
-      obtain ⟨us_w₂, hus_w₂, pw₂, hpw₂, hz_eq₂⟩ := h₂
-      have hz_eq'₁ : (pw₁.1, us_w₁.2 ++ pw₁.2) = (z₁, outerLog₁) := hz_eq₁
-      have hz_eq'₂ : (pw₂.1, us_w₂.2 ++ pw₂.2) = (z₂, outerLog₂) := hz_eq₂
-      obtain ⟨rfl, hz_eq2₁⟩ := Prod.mk.inj hz_eq'₁
-      obtain ⟨rfl, hz_eq2₂⟩ := Prod.mk.inj hz_eq'₂
-      have houter₁_eq : us_w₁.2 ++ pw₁.2 = p ++ (⟨Sum.inr (), v₁⟩ :: rest₁) :=
-        hz_eq2₁.trans hlog₁
-      have houter₂_eq : us_w₂.2 ++ pw₂.2 = p ++ (⟨Sum.inr (), v₂⟩ :: rest₂) :=
-        hz_eq2₂.trans hlog₂
-      cases t with
-      | inl n =>
-          rw [support_step_inl] at hus_w₁ hus_w₂
-          obtain ⟨u₁, rfl⟩ := hus_w₁
-          obtain ⟨u₂, rfl⟩ := hus_w₂
-          cases p with
-          | nil =>
-              simp only [List.nil_append, List.cons_append, List.cons.injEq] at houter₁_eq
-              have hfalse := congrArg Sigma.fst houter₁_eq.1
-              have : Sum.inl n = Sum.inr () :=
-                (wrappedUniformEntry_fst Chal n u₁).symm.trans hfalse
-              cases this
-          | cons p_head p_tail =>
-              simp only [List.cons_append, List.cons.injEq] at houter₁_eq houter₂_eq
-              obtain ⟨hhead₁, htail₁⟩ := houter₁_eq
-              obtain ⟨hhead₂, htail₂⟩ := houter₂_eq
-              have hu_eq : u₁ = u₂ := by
-                obtain ⟨_, hheq⟩ := Sigma.mk.inj (hhead₁.trans hhead₂.symm)
-                exact eq_of_heq hheq
-              subst hu_eq
-              have hpH_fst : p_head.1 ≠ Sum.inr () := by
-                rw [← hhead₁]
-                intro h
-                cases h
-              have hp_count :
-                  QueryLog.countQ (spec := wrappedSpec Chal) (p_head :: p_tail)
-                      (· = Sum.inr ()) =
-                    QueryLog.countQ (spec := wrappedSpec Chal) p_tail (· = Sum.inr ()) := by
-                simp [QueryLog.countQ, QueryLog.getQ_cons, hpH_fst]
-              rw [hp_count]
-              exact ih u₁ c₀ l₀ hpw₁ hpw₂ p_tail htail₁ htail₂
-      | inr mc =>
-          rw [support_step_inr] at hus_w₁ hus_w₂
-          rcases hus_w₁ with ⟨w₁, hsome₁, rfl⟩ | ⟨hnone₁, w₁, rfl⟩
-          · rcases hus_w₂ with ⟨w₂, hsome₂, rfl⟩ | ⟨hnone₂, w₂, rfl⟩
-            · dsimp only at hsome₁ hsome₂
-              rw [hsome₁] at hsome₂
-              obtain rfl := Option.some.inj hsome₂
-              exact ih w₁ c₀ l₀ hpw₁ hpw₂ p houter₁_eq houter₂_eq
-            · dsimp only at hsome₁ hnone₂
-              rw [hsome₁] at hnone₂
-              contradiction
-          · rcases hus_w₂ with ⟨w₂, hsome₂, rfl⟩ | ⟨hnone₂, w₂, rfl⟩
-            · dsimp only at hnone₁ hsome₂
-              rw [hnone₁] at hsome₂
-              contradiction
-            · change Chal at w₁ w₂
-              cases p with
-              | nil =>
-                  simp only [QueryLog.countQ, QueryLog.getQ_nil, List.length_nil, add_zero]
-                  have h₁' : pw₁.1.2.2.take (l₀ ++ [mc]).length = l₀ ++ [mc] :=
-                    queryLog_extends_l₀ (M := M) (Commit := Commit) (Chal := Chal)
-                      (oa w₁) (c₀.cacheQuery mc w₁) (l₀ ++ [mc]) hpw₁
-                  have h₂' : pw₂.1.2.2.take (l₀ ++ [mc]).length = l₀ ++ [mc] :=
-                    queryLog_extends_l₀ (M := M) (Commit := Commit) (Chal := Chal)
-                      (oa w₂) (c₀.cacheQuery mc w₂) (l₀ ++ [mc]) hpw₂
-                  have hlen : (l₀ ++ [mc]).length = l₀.length + 1 := by
-                    simp [List.length_append]
-                  rw [← hlen, h₁', h₂']
-              | cons p_head p_tail =>
-                  simp only [List.cons_append, List.cons.injEq] at houter₁_eq houter₂_eq
-                  obtain ⟨hhead₁, htail₁⟩ := houter₁_eq
-                  obtain ⟨hhead₂, htail₂⟩ := houter₂_eq
-                  have hw_eq : w₁ = w₂ := by
-                    obtain ⟨_, hheq⟩ := Sigma.mk.inj (hhead₁.trans hhead₂.symm)
-                    exact eq_of_heq hheq
-                  subst hw_eq
-                  have hpH_fst : p_head.1 = Sum.inr () := by
-                    simpa using congrArg Sigma.fst hhead₁.symm
-                  have hp_count :
-                      QueryLog.countQ (spec := wrappedSpec Chal) (p_head :: p_tail)
-                          (· = Sum.inr ()) =
-                        QueryLog.countQ (spec := wrappedSpec Chal) p_tail (· = Sum.inr ())
-                          + 1 := by
-                    simp [QueryLog.countQ, QueryLog.getQ_cons, hpH_fst]
-                  rw [hp_count]
-                  have hlen_eq : l₀.length +
-                        (QueryLog.countQ (spec := wrappedSpec Chal) p_tail (· = Sum.inr ())
-                          + 1) + 1 =
-                      (l₀ ++ [mc]).length +
-                        QueryLog.countQ (spec := wrappedSpec Chal) p_tail (· = Sum.inr ())
-                          + 1 := by
-                    have : (l₀ ++ [mc]).length = l₀.length + 1 := by
-                      simp [List.length_append]
-                    lia
-                  rw [hlen_eq]
-                  exact ih w₁ (c₀.cacheQuery mc w₁) (l₀ ++ [mc])
-                    hpw₁ hpw₂ p_tail htail₁ htail₂
+    z₁.2.2.take (p.countQ (· = Sum.inr ()) + 1) =
+      z₂.2.2.take (p.countQ (· = Sum.inr ()) + 1) := by
+  rw [← map_replayPathResult_replayFirstPath, support_freeM_map] at h₁ h₂
+  obtain ⟨x, _, hx⟩ := h₁
+  obtain ⟨y, _, hy⟩ := h₂
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hx
+  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hy
+  obtain ⟨⟨c, i, j⟩, rfl, rfl, rfl⟩ := Path.exists_forked_of_trace_prefix x y
+    (log := p) ⟨_, hlog₁.symm⟩ ⟨_, hlog₂.symm⟩
+  have h := fixedMissPrefix M Y ∅ [] c (c.head?_eq_of_trace_plug i hlog₁) i j
+  erw [QueryLog.countQ_eq_occurrences (spec := wrappedSpec Chal) c.trace.toList (Sum.inr ())]
+  simpa only [List.length_nil, zero_add, Path.Forked.fst, Path.Forked.snd, Cursor.output_plug,
+    FreeMonoid.ofList_toList] using h
 
 /-- A logged trace comes from the same logged simulation, with the verification
 flag determined by its final cache. -/
@@ -1174,7 +940,7 @@ lemma runTrace_queryLog_take_eq
     (hlog₂ : outerLog₂ = p ++ (⟨Sum.inr (), v₂⟩ :: rest₂)) :
     x₁.queryLog.take (p.countQ (· = Sum.inr ()) + 1) =
       x₂.queryLog.take (p.countQ (· = Sum.inr ()) + 1) := by
-  simpa using inner_prefix_det_one_more_inr M (nmaAdv.main pk) ∅ []
+  exact inner_prefix_det_one_more_inr M (nmaAdv.main pk)
     (runTrace_inv σ hr M nmaAdv pk h₁).1 (runTrace_inv σ hr M nmaAdv pk h₂).1
     p hlog₁ hlog₂
 
@@ -1198,73 +964,35 @@ lemma runTrace_target_eq_of_mem_contextFork
   let qb : ℕ ⊕ Unit → ℕ := fun j => match j with | .inl _ => 0 | .inr () => qH
   let cf := forkPoint Commit Chal Resp M qH
   let main := runTrace σ hr M nmaAdv pk
-  obtain ⟨path, s', located, second, hpath, hcf₁, _hsecond,
-      _hne, _hcf₂, hx₁, hx₂⟩ :=
-    contextFork_success main qb (Sum.inr ()) cf hsup
-  have hs' : s' = s := by
-    apply Option.some.inj
-    calc
-      some s' = cf (PFunctor.FreeM.output main path) := hcf₁.symm
-      _ = cf x₁ := by rw [hx₁]
-      _ = some s := h₁
-  subst s'
-  let commonLog : QueryLog (wrappedSpec Chal) := located.occurrence.before.toList
-  have hfirst := replayPathResult_mem_support_replayFirstRun main path hpath
-  have hsecond := replayPathResult_mem_support_replayFirstRun main second.path
-    (mem_support_replayFirstPath main second.path)
-  have hxlog₁ : (x₁, (replayPathResult main path).2) ∈
-      support (replayFirstRun main) := by
-    simpa [replayPathResult, pathLogResult, hx₁] using hfirst
-  have hxlog₂ : (x₂, (replayPathResult main second.path).2) ∈
-      support (replayFirstRun main) := by
-    simpa [replayPathResult, pathLogResult, hx₂] using hsecond
-  have hlog₁ : (replayPathResult main path).2 =
-      commonLog ++
-        (⟨Sum.inr (), located.completion.answer⟩ ::
-          (replayPathResult (located.occurrence.resume
-            located.completion.answer) located.completion.suffix).2) := by
-    exact (congrArg (fun p => (replayPathResult main p).2) located.path_eq.symm).trans
-      (congrArg FreeMonoid.toList
-        (located.occurrence.trace_plug located.completion.answer located.completion.suffix))
-  have hlog₂ : (replayPathResult main second.path).2 =
-      commonLog ++
-        (⟨Sum.inr (), second.answer⟩ ::
-          (replayPathResult (located.occurrence.resume second.answer)
-            second.suffix).2) := by
-    exact congrArg FreeMonoid.toList (located.occurrence.trace_plug second.answer second.suffix)
-  have htakeEq := runTrace_queryLog_take_eq σ hr M (Resp := Resp) nmaAdv pk
-    (x₁ := x₁) (x₂ := x₂)
-    (outerLog₁ := (replayPathResult main path).2)
-    (outerLog₂ := (replayPathResult main second.path).2)
-    hxlog₁ hxlog₂
-    (p := commonLog)
-    (v₁ := located.completion.answer) (v₂ := second.answer)
-    (rest₁ := (replayPathResult (located.occurrence.resume
-      located.completion.answer) located.completion.suffix).2)
-    (rest₂ := (replayPathResult (located.occurrence.resume second.answer)
-      second.suffix).2) hlog₁ hlog₂
-  have hprefixCount : commonLog.countQ
-      (fun x => x = Sum.inr ()) = (↑s : ℕ) := by
-    calc
-      commonLog.countQ (fun x => x = Sum.inr ()) =
-          PFunctor.TraceList.occurrences (P := (wrappedSpec Chal).toPFunctor)
-            (Sum.inr ())
-            (FreeMonoid.ofList commonLog) := QueryLog.countQ_eq_occurrences commonLog (Sum.inr ())
-      _ = (↑s : ℕ) := by
-        simp [commonLog]
-  rw [hprefixCount] at htakeEq
-  have htgt₁ : x₁.queryLog[(↑s : ℕ)]? = some x₁.target :=
-    forkPoint_getElem?_eq_some_target (M := M) (Commit := Commit) (Resp := Resp)
-      (Chal := Chal) h₁
-  have htgt₂ : x₂.queryLog[(↑s : ℕ)]? = some x₂.target :=
-    forkPoint_getElem?_eq_some_target (M := M) (Commit := Commit) (Resp := Resp)
-      (Chal := Chal) h₂
-  have hgetElemTake (l : List (M × Commit)) :
-      (l.take ((↑s : ℕ) + 1))[(↑s : ℕ)]? = l[(↑s : ℕ)]? :=
-    List.getElem?_take_of_lt (Nat.lt_succ_self _)
+  obtain ⟨t, forked, hstop, _, hcf, _, rfl, rfl⟩ :=
+    contextFork_success_paths main qb (Sum.inr ()) cf hsup
+  have ht : t = s := Option.some.inj (hcf.symm.trans h₁)
+  subst t
+  have hfixed : ∀ (f : PFunctor.FreeM.Path.Forked main),
+      PFunctor.FreeM.Cursor.atCall (P := (wrappedSpec Chal).toPFunctor) (Sum.inr ()) s f.1 = true →
+      (PFunctor.FreeM.output main f.fst).queryLog.take (s.val + 1) =
+        (PFunctor.FreeM.output main f.snd).queryLog.take (s.val + 1) := by
+    unfold main runTrace
+    rw [bind_pure_comp]
+    intro f hf
+    let run := (simulateQ (unifForward M Commit Chal + roImpl M Commit Chal)
+      (nmaAdv.main pk)).run (∅, [])
+    obtain ⟨⟨c, i, j⟩, htrace, hhead, hi, hj⟩ :=
+      PFunctor.FreeM.Path.Forked.exists_of_map _ run f
+    have hprefix := fixedMissPrefix M (nmaAdv.main pk) ∅ [] c
+      (hhead.trans (PFunctor.FreeM.Cursor.head?_residual_of_atCall hf)) i j
+    change c.trace = f.1.trace at htrace
+    erw [← hi, ← hj]
+    simp only [PFunctor.FreeM.Path.Forked.fst, PFunctor.FreeM.Path.Forked.snd,
+      PFunctor.FreeM.Cursor.output_plug]
+    simpa only [List.length_nil, zero_add, htrace,
+      PFunctor.FreeM.Cursor.occurrences_trace_of_atCall hf] using hprefix
+  have heq := hfixed forked hstop
   apply Option.some.inj
-  rw [← htgt₁, ← htgt₂, ← hgetElemTake x₁.queryLog,
-    ← hgetElemTake x₂.queryLog, htakeEq]
+  rw [← forkPoint_getElem?_eq_some_target (M := M) h₁,
+    ← forkPoint_getElem?_eq_some_target (M := M) h₂]
+  simpa only [List.getElem?_take_of_lt (Nat.lt_succ_self _)] using!
+    congrArg (fun l => l[s.val]?) heq
 
 /-- Managed-RO replay-fork convenience theorem at a fixed public key, stated at the
 `OracleComp (unifSpec + (Unit →ₒ Chal))` level.

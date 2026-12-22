@@ -40,6 +40,32 @@ example (main : OracleComp spec α) (qb : ι → ℕ) (js : List ι) (i : ι)
 
 end seeded
 
+section supplies
+
+open OracleComp
+
+example : seededOracle.seedPositions (fun _ => 2) [true, false, true] =
+    [true, true, false, false, true, true] := rfl
+
+private abbrev coin : OracleComp (Unit →ₒ Bool) Bool :=
+  liftM ((Unit →ₒ Bool).query ())
+
+example : (simulateQ (Unit →ₒ Bool).seededOracle coin).run' (fun _ => []) = coin := by
+  rw [seededOracle.run'_simulateQ_seededOracle]
+  rfl
+
+example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)).run'
+    (fun _ => [true]) = Prod.mk true <$> coin := by
+  rw [seededOracle.run'_simulateQ_seededOracle]
+  rfl
+
+example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)).run'
+    (fun _ => [false, true]) = pure (false, true) := by
+  rw [seededOracle.run'_simulateQ_seededOracle]
+  rfl
+
+end supplies
+
 section replay
 
 variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type}
@@ -98,5 +124,44 @@ example {α : Type} (main : OracleComp (Bool →ₒ Bool) α) (qb : Bool → ℕ
   OracleComp.le_prEvent_isSome_contextFork main qb true cf hreach
 
 end replayUniformAt
+
+section biased
+
+local instance : MeasurableSpace Bool := ⊤
+local instance : MeasurableSingletonClass Bool := ⟨fun _ => trivial⟩
+
+/-- The target query itself is biased, with maximum point mass three quarters. -/
+private noncomputable def biased : Measure Bool :=
+  (3 / 4 : ℝ≥0∞) • Measure.dirac true + (1 / 4 : ℝ≥0∞) • Measure.dirac false
+
+private theorem biased_prob : IsProbabilityMeasure biased := by
+  constructor
+  suffices (3 : ℝ≥0∞) / 4 + 1 / 4 = 1 from by simpa [biased] using this
+  rw [← ENNReal.add_div, show (3 : ℝ≥0∞) + 1 = 4 by norm_num,
+    ENNReal.div_self (by norm_num) (by finiteness)]
+
+@[reducible, local instance] noncomputable def biasedAnswer : AnswerMeasure (Unit →ₒ Bool) :=
+  @PFunctor.AnswerMeasure.mk (Unit →ₒ Bool).toPFunctor (fun _ => ⊤)
+    (fun _ => biased) (fun _ => biased_prob)
+
+example {α : Type} (main : OracleComp (Unit →ₒ Bool) α) (qb : Unit → ℕ)
+    (cf : α → Option (Fin (qb () + 1)))
+    (hreach : OracleComp.PathCfReachable main qb () cf) :
+    ∑ s, Pr{let x ← main}[cf x = some s] ^ 2 ≤
+      Pr{let r ← OracleComp.contextFork main qb () cf}[r.isSome] +
+        3 / 4 * ∑ s, Pr{let x ← main}[cf x = some s] := by
+  apply OracleComp.sum_sq_prEvent_le_contextFork main qb () _ cf hreach
+  intro b
+  change biased {b} ≤ _
+  have h : (1 : ℝ≥0∞) / 4 ≤ 3 / 4 := by gcongr; norm_num
+  cases b <;> simp_all [biased]
+
+/-- Selecting the first call of a program that returns immediately rejects the fork. -/
+example : OracleComp.contextFork (pure true : OracleComp (Unit →ₒ Bool) Bool)
+    (fun _ => 0) () (fun _ => some 0) = pure none := by
+  rw [OracleComp.contextFork_eq_forkBy]
+  rfl
+
+end biased
 
 end VCVioTest.ForkBounds
