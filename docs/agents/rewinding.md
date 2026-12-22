@@ -94,6 +94,23 @@ from the pool (`Rewinding.thresholdChildren_eq_blockChildren`). The two finders 
 differently, the block finder uniformly over the challenges and the threshold finder by index into
 a pool, and no theorem yet relates their laws.
 
+### Finite challenge vectors
+
+[`SelectedTree`](../../VCVio/CryptoFoundations/Rewinding/SelectedTree.lean) reads a sequence of
+challenges as a PolyFun program. `findChallenges` runs `FreeM.findWith` with the existing
+duplicate-free `challengePool` and carries a proof of acceptance at each selected leaf.
+A selected node stores a set of children. The executable `thresholdFinder` records them in
+draw order.
+
+For positive thresholds,
+[`FinderObservation`](../../VCVio/CryptoFoundations/Rewinding/FinderObservation.lean)
+proves that both finders have the same joint distribution of success and complete-run count.
+`wp_thresholdFinder_eq_findChallenges` covers any nonnegative postcondition on these two
+observations. In particular, it counts failed attempts. The success and cost fields of
+`isTreeFinder_thresholdFinder` follow from `findChallenges_bounds` via this equality.
+Soundness still concerns the ordered tree. The separate `expectedCalls_thresholdFinderWithPools`
+covers arbitrary pools and zero thresholds, where the ordered finder can skip a round entirely.
+
 ## Bounds against frozen reruns
 
 On a finite set of challenge vectors, a frozen prover determines one random table of complete
