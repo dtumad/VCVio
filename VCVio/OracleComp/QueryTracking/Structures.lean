@@ -938,7 +938,8 @@ def wasQueried [DecidableEq ι] (log : QueryLog spec) (t : spec.Domain) : Bool :
 lemma getQ_ne_nil_iff_mem_map_fst [DecidableEq ι]
     (log : QueryLog spec) (t : spec.Domain) :
     log.getQ (· = t) ≠ [] ↔ t ∈ log.map (fun e => e.1) := by
-  simp [getQ_eq_filter, List.filter_eq_nil_iff, List.mem_map]
+  simp only [getQ_eq_filter, ne_eq, List.filter_eq_nil_iff, decide_eq_true_eq, not_forall,
+    exists_prop, not_not, List.mem_map]
 
 lemma wasQueried_eq_decide_mem_map_fst [DecidableEq ι]
     (log : QueryLog spec) (t : spec.Domain) :
