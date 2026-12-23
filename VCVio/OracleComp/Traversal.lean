@@ -47,10 +47,6 @@ these equivalences to move between the path view and the reachable-output view.
 
 open OracleSpec
 
-/- Lean 4.33 checks the `Idx`/dependent-pair conversion at implicit transparency when
-rewriting trace cons cells. -/
-attribute [local implicit_reducible] PFunctor.Idx
-
 universe u v
 
 open scoped OracleSpec.PrimitiveQuery
@@ -108,19 +104,17 @@ variable {queryPred : spec.Domain → Prop} {outputPred : α → Prop}
 lemma allPathsSatisfy_pure (x : α) :
     allPathsSatisfy queryPred outputPred possibleOutputs (pure x : OracleComp spec α) =
       outputPred x := by
-  refine propext ⟨fun h => h (PFunctor.FreeM.Cursor.root _) (by simp), fun h c hw => ?_⟩
-  obtain ⟨res, sp⟩ := c
-  cases sp
-  exact h
+  change allPathsSatisfy queryPred outputPred possibleOutputs (FreeM.pure x) = _
+  rw [allPathsSatisfy, FreeM.Cursor.forall_pure_iff]
+  simp
 
 @[simp]
 lemma somePathSatisfies_pure (x : α) :
     somePathSatisfies queryPred outputPred possibleOutputs (pure x : OracleComp spec α) =
       outputPred x := by
-  refine propext ⟨fun ⟨c, _, hc⟩ => ?_, fun h => ⟨PFunctor.FreeM.Cursor.root _, by simp, h⟩⟩
-  obtain ⟨res, sp⟩ := c
-  cases sp
-  exact hc
+  change somePathSatisfies queryPred outputPred possibleOutputs (FreeM.pure x) = _
+  rw [somePathSatisfies, FreeM.Cursor.exists_pure_iff]
+  simp
 
 lemma allPathsSatisfy_query_bind (q : spec.Domain)
     (oa : spec.Range q → OracleComp spec α) :
@@ -130,22 +124,12 @@ lemma allPathsSatisfy_query_bind (q : spec.Domain)
         ∀ x ∈ possibleOutputs q,
           allPathsSatisfy queryPred outputPred possibleOutputs (oa x) := by
   change allPathsSatisfy queryPred outputPred possibleOutputs
-      (PFunctor.FreeM.liftBind q oa) ↔ _
-  constructor
-  · intro h
-    refine ⟨h (PFunctor.FreeM.Cursor.root _) (by simp), fun u hu c hc => ?_⟩
-    exact h (PFunctor.FreeM.Cursor.down u c)
-      (by
-        simp only [PFunctor.FreeM.Cursor.trace_down, TraceList.directionsWithin_cons]
-        exact ⟨hu, hc⟩)
-  · rintro ⟨hq, h⟩ ⟨res, sp⟩ hw
-    cases sp with
-    | root => exact hq
-    | down answer tail =>
-        simp only [show (⟨res, PFunctor.FreeM.Cursor.Spine.down answer tail⟩ :
-          PFunctor.FreeM.Cursor _) = PFunctor.FreeM.Cursor.down answer ⟨res, tail⟩ from rfl,
-          PFunctor.FreeM.Cursor.trace_down, TraceList.directionsWithin_cons] at hw ⊢
-        exact h answer hw.1 ⟨res, tail⟩ hw.2
+      (FreeM.liftBind q oa) ↔ _
+  rw [allPathsSatisfy, FreeM.Cursor.forall_liftBind_iff]
+  simp only [FreeM.Cursor.trace_root, TraceList.directionsWithin_nil, FreeM.Cursor.residual_root,
+    FreeM.rootSatisfies_liftBind, forall_const, FreeM.Cursor.directionsWithin_trace_down,
+    FreeM.Cursor.residual_down, and_imp, allPathsSatisfy]
+  exact and_congr Iff.rfl (forall_congr' fun _ => forall_comm)
 
 lemma somePathSatisfies_query_bind (q : spec.Domain)
     (oa : spec.Range q → OracleComp spec α) :
@@ -155,21 +139,11 @@ lemma somePathSatisfies_query_bind (q : spec.Domain)
         ∃ x ∈ possibleOutputs q,
           somePathSatisfies queryPred outputPred possibleOutputs (oa x) := by
   change somePathSatisfies queryPred outputPred possibleOutputs
-      (PFunctor.FreeM.liftBind q oa) ↔ _
-  constructor
-  · rintro ⟨⟨res, sp⟩, hw, hc⟩
-    cases sp with
-    | root => exact Or.inl hc
-    | down answer tail =>
-        simp only [show (⟨res, PFunctor.FreeM.Cursor.Spine.down answer tail⟩ :
-          PFunctor.FreeM.Cursor _) = PFunctor.FreeM.Cursor.down answer ⟨res, tail⟩ from rfl,
-          PFunctor.FreeM.Cursor.trace_down, TraceList.directionsWithin_cons] at hw hc
-        exact Or.inr ⟨answer, hw.1, ⟨res, tail⟩, hw.2, hc⟩
-  · rintro (hq | ⟨u, hu, c, hw, hc⟩)
-    · exact ⟨PFunctor.FreeM.Cursor.root _, by simp, hq⟩
-    · refine ⟨PFunctor.FreeM.Cursor.down u c, ?_, hc⟩
-      simp only [PFunctor.FreeM.Cursor.trace_down, TraceList.directionsWithin_cons]
-      exact ⟨hu, hw⟩
+      (FreeM.liftBind q oa) ↔ _
+  rw [somePathSatisfies, FreeM.Cursor.exists_liftBind_iff]
+  simp only [FreeM.Cursor.trace_root, TraceList.directionsWithin_nil, FreeM.Cursor.residual_root,
+    FreeM.rootSatisfies_liftBind, true_and, FreeM.Cursor.directionsWithin_trace_down,
+    FreeM.Cursor.residual_down, and_assoc, somePathSatisfies, exists_and_left]
 
 /-- Every output of `oa` reachable under `possibleOutputs` satisfies `outputPred` exactly when
 `outputPred` holds throughout `oa.reachableWhen ⟨possibleOutputs⟩`. -/
