@@ -40,24 +40,6 @@ example (us : List (spec.Range i)) (h : seed i = u :: us) :
 
 end seedUpdates
 
-section seeded
-
-variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type}
-  [OracleSpec.UniformAnswerMeasure spec]
-
-/-- The seeded forking bound remains directly consumable from another module. -/
-example (main : OracleComp spec α) (qb : ι → ℕ) (js : List ι) (i : ι)
-    (cf : α → Option (Fin (qb i + 1)))
-    [∀ j, SampleableType (spec.Range j)] [∀ j, DecidableEq (spec.Range j)]
-    [unifSpec ⊂ₒ spec] [unifSpec ˡ⊂ₒ spec] [Fintype (spec.Range i)] :
-    ((∑ s, Pr{let x ← main}[cf x = some s]) ^ 2 / ((qb i + 1 : ℕ) : ℝ≥0∞)
-        - (∑ s, Pr{let x ← main}[cf x = some s]) /
-            ((Fintype.card (spec.Range i) : ℕ) : ℝ≥0∞)) ≤
-      Pr{let r ← OracleComp.seededFork main qb js i cf}[r.isSome] :=
-  OracleComp.le_prEvent_isSome_seededFork_sq main qb js i cf
-
-end seeded
-
 section supplies
 
 open OracleComp
@@ -83,6 +65,24 @@ example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)
   rfl
 
 end supplies
+
+section seeded
+
+variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type}
+  [OracleSpec.UniformAnswerMeasure spec]
+
+/-- The seeded forking bound remains directly consumable from another module. -/
+example (main : OracleComp spec α) (qb : ι → ℕ) (js : List ι) (i : ι)
+    (cf : α → Option (Fin (qb i + 1)))
+    [∀ j, SampleableType (spec.Range j)] [∀ j, DecidableEq (spec.Range j)]
+    [unifSpec ⊂ₒ spec] [unifSpec ˡ⊂ₒ spec] [Fintype (spec.Range i)] :
+    ((∑ s, Pr{let x ← main}[cf x = some s]) ^ 2 / ((qb i + 1 : ℕ) : ℝ≥0∞)
+        - (∑ s, Pr{let x ← main}[cf x = some s]) /
+            ((Fintype.card (spec.Range i) : ℕ) : ℝ≥0∞)) ≤
+      Pr{let r ← OracleComp.seededFork main qb js i cf}[r.isSome] :=
+  OracleComp.le_prEvent_isSome_seededFork_sq main qb js i cf
+
+end seeded
 
 section replay
 
