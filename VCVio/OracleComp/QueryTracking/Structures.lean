@@ -1089,7 +1089,7 @@ lemma functionUpdate_idem (seed : QuerySeed spec) (i : ι)
 def update (seed : QuerySeed spec) (i : ι) (xs : List (spec.Range i)) : QuerySeed spec :=
   Function.update seed i xs
 
-@[simp]
+@[simp, grind =]
 lemma update_self (seed : QuerySeed spec) (i : ι) (xs : List (spec.Range i)) :
     seed.update i xs i = xs := by
   exact functionUpdate_self seed i xs
@@ -1175,7 +1175,7 @@ lemma prependValues_of_ne (seed : QuerySeed spec) {i : ι} (us : List (spec.Rang
     {j : ι} (hj : j ≠ i) : seed.prependValues us j = seed j := by
   simp [prependValues, hj]
 
-@[simp]
+@[simp, grind =]
 lemma prependValues_nil (seed : QuerySeed spec) (i : ι) :
     seed.prependValues (i := i) ([] : List (spec.Range i)) = seed := by
   simp [prependValues]
@@ -1205,7 +1205,7 @@ abbrev addValue (seed : QuerySeed spec) (i : ι) (u : spec.Range i) :
 def takeAtIndex (seed : QuerySeed spec) (i : ι) (n : ℕ) : QuerySeed spec :=
   seed.update i ((seed i).take n)
 
-@[simp] lemma takeAtIndex_apply_self (seed : QuerySeed spec) (i : ι) (n : ℕ) :
+@[simp, grind =] lemma takeAtIndex_apply_self (seed : QuerySeed spec) (i : ι) (n : ℕ) :
     seed.takeAtIndex i n i = (seed i).take n := by
   simp [takeAtIndex]
 
@@ -1232,7 +1232,7 @@ def pop (seed : QuerySeed spec) (i : ι) : Option (spec.Range i × QuerySeed spe
   | [] => none
   | u :: us => some (u, seed.update i us)
 
-@[simp]
+@[simp, grind =]
 lemma pop_eq_none_iff (seed : QuerySeed spec) (i : ι) :
     seed.pop i = none ↔ seed i = [] := by
   unfold pop
@@ -1245,29 +1245,33 @@ lemma pop_eq_some_of_cons (seed : QuerySeed spec) (i : ι)
   unfold pop
   simp [h]
 
+/-- A successful pop specifies both the head and the entire remaining seed. -/
+@[grind =]
+lemma pop_eq_some_iff (seed : QuerySeed spec) (i : ι)
+    (u : spec.Range i) (rest : QuerySeed spec) :
+    seed.pop i = some (u, rest) ↔
+      seed i = u :: rest i ∧ rest = seed.update i (seed i).tail := by
+  cases h : seed i with
+  | nil => simp [pop, h]
+  | cons v vs =>
+    rw [pop_eq_some_of_cons _ _ _ _ h, Option.some.injEq, Prod.mk.injEq, List.tail_cons]
+    constructor
+    · rintro ⟨rfl, rfl⟩
+      simp
+    · rintro ⟨he, rfl⟩
+      simp_all
+
 lemma cons_of_pop_eq_some (seed : QuerySeed spec) (i : ι)
     (u : spec.Range i) (rest : QuerySeed spec)
     (h : seed.pop i = some (u, rest)) :
-    u :: rest i = seed i := by
-  unfold pop at h
-  cases hsi : seed i with
-  | nil => simp [hsi] at h
-  | cons u0 us =>
-    simp only [hsi, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    simp
+    u :: rest i = seed i :=
+  ((pop_eq_some_iff _ _ _ _).mp h).1.symm
 
 lemma rest_eq_update_tail_of_pop_eq_some (seed : QuerySeed spec) (i : ι)
     (u : spec.Range i) (rest : QuerySeed spec)
     (h : seed.pop i = some (u, rest)) :
-    rest = seed.update i ((seed i).tail) := by
-  unfold pop at h
-  cases hsi : seed i with
-  | nil => simp [hsi] at h
-  | cons u0 us =>
-    simp only [hsi, Option.some.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
-    simp
+    rest = seed.update i ((seed i).tail) :=
+  ((pop_eq_some_iff _ _ _ _).mp h).2
 
 /-- Construct a query seed from a list at a single index. -/
 def ofList {i : ι} (xs : List (spec.Range i)) : QuerySeed spec :=
@@ -1298,10 +1302,15 @@ lemma addValues_eq_iff (seed seed' : QuerySeed spec)
       ∀ j, j ≠ i → seed j = seed' j :=
   eq_comm.trans (eq_addValues_iff seed' seed xs)
 
-@[simp]
+@[simp, grind =]
+lemma pop_prependValues_cons (s : QuerySeed spec) (i : ι) (u : spec.Range i)
+    (us : List (spec.Range i)) :
+    (s.prependValues (u :: us)).pop i = some (u, s.prependValues us) := by
+  simp [pop, prependValues, update_idem]
+
 lemma pop_prependValues_singleton (s' : QuerySeed spec) (i : ι) (u : spec.Range i) :
     (s'.prependValues [u]).pop i = some (u, s') := by
-  simp only [pop, prependValues, update_self, List.singleton_append, update_idem, update_eq_self]
+  simp
 
 lemma prependValues_singleton_injective (i : ι) :
     Function.Injective (fun (p : spec.Range i × QuerySeed spec) => p.2.prependValues [p.1]) := by
