@@ -81,7 +81,6 @@ theorem atCall_toCursor [DecidableEq P.A] (occ : Occurrence target program n) :
     atCall target n occ.toCursor = true :=
   decide_eq_true ⟨rfl, occ.occurrences_before⟩
 
-
 /-- Cutting a completed occurrence retains the answer and the entire suffix. -/
 private theorem cut_plug [DecidableEq P.A] (occ : Occurrence target program n) (b : P.B target)
     (p : Path (occ.resume b)) :
@@ -131,9 +130,7 @@ theorem Located.rerun_cut [DecidableEq P.A] {path : Path program}
   simp only [Occurrence.residual_toCursor, withPath_liftBind, map_liftBind, ← FreeM.comp_map]
   rfl
 
-
 /-- If the path misses the numbered call, its cut is terminal. -/
-@[grind →]
 theorem head?_cut_eq_none_of_locateAt?_eq_none [DecidableEq P.A] {path : Path program}
     (h : locateAt? target program path n = none) :
     head? (Path.cut program (atCall target n) path).1.residual = none := by
