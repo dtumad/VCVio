@@ -756,7 +756,7 @@ theorem prEvent_guardedContextFork_eq_contextFork_component [DecidableEq ι]
   rw [prEvent_congr_of_support _ _ chosen (by
     rintro (_ | ⟨t, r⟩) hr
     · simp [chosen]
-    have ht := ((PFunctor.FreeM.some_mem_support_forkBy_iff main cf stop t r).mp hr).1
+    have ht := PFunctor.FreeM.choose_eq_of_mem_support_forkBy hr
     simp only [chosen, Option.bind_some, Option.elim, classifyFork, accept]
     split <;> simp [ht] <;> grind only)]
   classical

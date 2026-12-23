@@ -101,7 +101,11 @@ same results, and so does
 A `QuerySeed` supplies answers in the sense of `PFunctor.Supply`. The program equality
 `seededOracle.run_simulateQ_seededOracle` identifies the entire stateful result with
 `runOr`, including the unused answers. Project with `run'_simulateQ_seededOracle` for the
-output alone. On exhaustion the oracle makes a fresh query. For a nonempty prefix
+output alone. On exhaustion the oracle makes a fresh query.
+`simp` removes an output-only simulation from the empty seed. The proof of
+`run'_simulateQ_seededOracle_empty` uses `erw` because `QuerySeed` and `Supply`
+have separate instances for `∅`. The `simp↓` rule visits this observation before
+the general `StateT.run'` equation projects a pair. For a nonempty prefix
 `simp` uses `QuerySeed.pop_prependValues_cons` to keep its tail.
 For countable answers, `evalDist_sample_bind_run'_seededOracle`
 identifies eager sampling of a list of positions with answering on demand.

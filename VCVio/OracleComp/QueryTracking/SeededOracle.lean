@@ -305,6 +305,13 @@ theorem run'_simulateQ_seededOracle {α : Type} (oa : OracleComp spec α) (seed 
   exact congrArg (fun x => (Prod.fst <$> x : OracleComp spec α))
     (run_simulateQ_seededOracle oa seed)
 
+/-- With no stored answers, every request is answered live. -/
+@[simp↓] theorem run'_simulateQ_seededOracle_empty {α : Type} (oa : OracleComp spec α) :
+    (simulateQ spec.seededOracle oa).run' ∅ = oa := by
+  -- QuerySeed and Supply have definitionally equal EmptyCollection instances.
+  erw [run'_simulateQ_seededOracle, PFunctor.Supply.runOr_empty]
+  simp
+
 /-- **Eager equals lazy for the seeded oracle.** For any answer measures on countable answers,
 sampling a seed with one query for each listed position and running the seeded oracle on it has
 the output measure of the computation. -/

@@ -17,13 +17,13 @@ path = ".."
 # `scripts/check-pins.py --sync-from` moves both pins to a commit on PolyFun's main branch.
 [[require]]
 name = "PolyFunFrontier"
-git = { url = "https://github.com/Verified-zkEVM/PolyFun", subDir = "PolyFunFrontier" }
-rev = "82cc20d97ede5b8b38d4eaf36a9ce34614d511b1"
+git = { url = "https://github.com/dtumad/PolyFun", subDir = "PolyFunFrontier" }
+rev = "09ccb0c03ff686b4ae95c3983f8561eb8d31cda4"
 
 [[require]]
 name = "PolyFun"
-git = "https://github.com/Verified-zkEVM/PolyFun"
-rev = "82cc20d97ede5b8b38d4eaf36a9ce34614d511b1"
+git = "https://github.com/dtumad/PolyFun"
+rev = "09ccb0c03ff686b4ae95c3983f8561eb8d31cda4"
 
 # Lake resolves direct dependencies in reverse order. Use cslib-frontier's complete toolchain.
 [[require]]

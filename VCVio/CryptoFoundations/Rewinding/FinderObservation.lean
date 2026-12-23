@@ -88,18 +88,17 @@ private theorem collect_eq_search
   induction m using Nat.strong_induction_on generalizing l found r count with
   | ind m ih =>
     subst m
-    rw [search]
     cases r with
     | zero =>
       have h := (hdone (foundSet found)).mpr (by omega)
-      rw [dite_eq_left (Or.inl h)]
+      rw [search_of_done _ _ _ _ h]
       simp [h, StateT.run_pure]
     | succ r =>
       have hn : ¬ done (foundSet found) := mt (hdone _).mp (by omega)
       cases l with
       | nil => simp [hn, StateT.run_pure]
       | cons x xs =>
-        rw [dite_eq_right (by simp [hn])]
+        rw [search_step _ _ _ hn (by simp)]
         erw [wpFold_liftBind, OpSpec.finderRun_inr]
         rw [collectChildren_run_step _ _ _ _ xs.length rfl, wp_bind]
         apply draw_pool hd rfl
@@ -249,14 +248,7 @@ private theorem finder_askFin [∀ a, SampleableType (P.B a)]
         exact congrArg (FreeM.liftBind (a 0)) (funext fun _ => (FreeM.comp_map _ _ _).symm)
       rw [hm, findWith, wpFold_map']
       refine congrArg _ (funext fun z => ?_)
-      cases z.1 with
-      | none => rfl
-      | some found =>
-        rw [Option.bind_some]
-        unfold assembleWith
-        dsimp only
-        split <;> simp_all [done]
-        rfl
+      rw [isSome_bind_assembleWith_eq _ sel _ _ _ (dec := sel.test (a 0))]
 
 /-- Equality of the joint observations of success and leaf visits. The lists and the selected
 trees can order the children differently. The comparison uses a positive threshold at every

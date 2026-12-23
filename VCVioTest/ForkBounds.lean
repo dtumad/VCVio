@@ -64,6 +64,12 @@ example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)
   rw [seededOracle.run'_simulateQ_seededOracle]
   rfl
 
+-- The supply API simplifies the program under the OracleComp abbreviation.
+example {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type}
+    (oa : OracleComp spec α) :
+    (simulateQ spec.seededOracle oa).run' ∅ = oa := by
+  simp
+
 end supplies
 
 section seeded
