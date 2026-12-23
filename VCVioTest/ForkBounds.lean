@@ -40,6 +40,32 @@ example (us : List (spec.Range i)) (h : seed i = u :: us) :
 
 end seedUpdates
 
+section supplies
+
+open OracleComp
+
+example : seededOracle.seedPositions (fun _ => 2) [true, false, true] =
+    [true, true, false, false, true, true] := rfl
+
+private abbrev coin : OracleComp (Unit →ₒ Bool) Bool :=
+  liftM ((Unit →ₒ Bool).query ())
+
+example : (simulateQ (Unit →ₒ Bool).seededOracle coin).run' (fun _ => []) = coin := by
+  rw [seededOracle.run'_simulateQ_seededOracle]
+  rfl
+
+example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)).run'
+    (fun _ => [true]) = Prod.mk true <$> coin := by
+  rw [seededOracle.run'_simulateQ_seededOracle]
+  rfl
+
+example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)).run'
+    (fun _ => [false, true]) = pure (false, true) := by
+  rw [seededOracle.run'_simulateQ_seededOracle]
+  rfl
+
+end supplies
+
 section seeded
 
 variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type}
@@ -72,32 +98,6 @@ example [AnswerMeasure spec] (p : α → Prop) (n : ℕ) :
   finiteness
 
 end observations
-
-section supplies
-
-open OracleComp
-
-example : seededOracle.seedPositions (fun _ => 2) [true, false, true] =
-    [true, true, false, false, true, true] := rfl
-
-private abbrev coin : OracleComp (Unit →ₒ Bool) Bool :=
-  liftM ((Unit →ₒ Bool).query ())
-
-example : (simulateQ (Unit →ₒ Bool).seededOracle coin).run' (fun _ => []) = coin := by
-  rw [seededOracle.run'_simulateQ_seededOracle]
-  rfl
-
-example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)).run'
-    (fun _ => [true]) = Prod.mk true <$> coin := by
-  rw [seededOracle.run'_simulateQ_seededOracle]
-  rfl
-
-example : (simulateQ (Unit →ₒ Bool).seededOracle (Prod.mk <$> coin <*> coin)).run'
-    (fun _ => [false, true]) = pure (false, true) := by
-  rw [seededOracle.run'_simulateQ_seededOracle]
-  rfl
-
-end supplies
 
 section replay
 
