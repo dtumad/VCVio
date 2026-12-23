@@ -119,6 +119,23 @@ theorem length_thresholdChildren_run {C W : Type}
           simpa using h
         next h => simp at hws
 
+/-- Assembly succeeds precisely when the list has the required length. -/
+@[simp, grind =]
+theorem isSome_assembleChildren {n : ℕ} {C : Fin (n + 1) → Type} {k : Fin (n + 1) → ℕ}
+    (ws : List (C 0 × VecTree (fun i : Fin n => C i.succ) (fun i => k i.succ))) :
+    (assembleChildren (C := C) (k := k) ws).isSome ↔ ws.length = k 0 := by
+  unfold assembleChildren
+  split <;> simp_all
+
+/-- A successful attempt of the required length survives assembly. -/
+theorem isSome_bind_assembleChildren {n : ℕ} {C : Fin (n + 1) → Type} {k : Fin (n + 1) → ℕ}
+    (o : Option (List (C 0 × VecTree (fun i : Fin n => C i.succ) (fun i => k i.succ))))
+    (hlen : ∀ ws, o = some ws → ws.length = k 0) :
+    (o.bind (assembleChildren (C := C) (k := k))).isSome = o.isSome := by
+  cases o with
+  | none => rfl
+  | some ws => simp [hlen ws rfl]
+
 /-- Assembling a correctly sized child list preserves whether an attempt succeeded. -/
 theorem prEvent_assembleChildren {n : ℕ} {C : Fin (n + 1) → Type}
     {k : Fin (n + 1) → ℕ}
@@ -130,11 +147,10 @@ theorem prEvent_assembleChildren {n : ℕ} {C : Fin (n + 1) → Type}
   rw [prEvent_map]
   apply prEvent_congr_of_support
   intro z hz
-  cases h : z.1 with
-  | none => simp
-  | some ws => simp [assembleChildren, hlen z hz ws h]
+  rw [isSome_bind_assembleChildren z.1 (hlen z hz)]
 
 /-- The executable challenge pool lists exactly the finite challenge set. -/
+@[simp, grind =]
 theorem toFinset_challengePool (C : Type) [SampleableType C] [DecidableEq C] [Fintype C] :
     (challengePool C).toFinset = Finset.univ := by
   ext c
@@ -142,6 +158,7 @@ theorem toFinset_challengePool (C : Type) [SampleableType C] [DecidableEq C] [Fi
   exact mem_challengePool c
 
 /-- The executable challenge pool has the cardinality of its challenge type. -/
+@[simp, grind =]
 theorem length_challengePool (C : Type) [SampleableType C] [DecidableEq C] [Fintype C] :
     (challengePool C).length = Fintype.card C := by
   rw [← List.toFinset_card_of_nodup (nodup_challengePool C), toFinset_challengePool]

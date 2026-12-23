@@ -38,6 +38,14 @@ open scoped ENNReal
 
 namespace VCVioTest.ThresholdFinder
 
+example (C : Type) [SampleableType C] [DecidableEq C] [Fintype C] :
+    (challengePool C).toFinset.card = (challengePool C).length := by
+  simp
+
+example (C : Type) [SampleableType C] [DecidableEq C] [Fintype C] :
+    (challengePool C).length ≤ Fintype.card C := by
+  grind
+
 /-! ## One round on an explicit pool -/
 
 /-- One round has three possible verifier challenges. -/
