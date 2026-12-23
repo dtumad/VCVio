@@ -277,10 +277,8 @@ lemma simulateQ_liftTarget {m : Type u → Type v} {n : Type u → Type w}
     [Monad m] [LawfulMonad m] [Monad n] [LawfulMonad n]
     [MonadLiftT m n] [LawfulMonadLiftT m n]
     (impl : QueryImpl spec m) (comp : OracleComp spec α) :
-    simulateQ (impl.liftTarget n) comp = liftM (simulateQ impl comp) := by
-  induction comp using OracleComp.inductionOn with
-  | pure x => simp [liftM_pure]
-  | query_bind t k ih => simp [ih, liftM_bind]
+    simulateQ (impl.liftTarget n) comp = liftM (simulateQ impl comp) :=
+  (PFunctor.FreeM.liftM_natural (P := spec.toPFunctor) impl (MonadHom.ofLift m n) comp).symm
 
 /-- Naturality of `simulateQ` along a monad morphism: applying `F` to the simulation by `impl` is
 the simulation by the post-composed implementation `fun t => F (impl t)`. -/
@@ -322,10 +320,8 @@ lemma simulateQ_ofHandler {m : Type u → Type v} [Monad m]
 /-- `QueryImpl.id'` is an identity for `simulateQ` with implementation in `OracleComp spec`. -/
 @[simp, grind =]
 lemma simulateQ_id' (mx : OracleComp spec α) :
-    simulateQ (QueryImpl.id' spec) mx = mx := by
-  induction mx using OracleComp.inductionOn with
-  | pure x => simp
-  | query_bind t mx h => simp [h]
+    simulateQ (QueryImpl.id' spec) mx = mx :=
+  PFunctor.FreeM.liftM_lift_eq_self mx
 
 /-- Lifting queries to their original implementation has no effect on a computation. -/
 lemma simulateQ_ofLift_eq_self {α} (mx : OracleComp spec α) :

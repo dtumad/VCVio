@@ -41,8 +41,6 @@ universe uB
 
 namespace PFunctor.Wiring
 
-attribute [local implicit_reducible] PFunctor.sigma
-
 variable {ι Boxes : Type} {spec : OracleSpec.{0, uB} ι} {Arity : Boxes → Type}
   {Dom : (b : Boxes) → Arity b → PFunctor.{0, uB}} {Cod : Boxes → PFunctor.{0, uB}}
 
@@ -79,7 +77,7 @@ theorem oracleProgram_box
     oracleProgram implementation (.box b children) a =
       (implementation b a).liftM (fun q : (PFunctor.sigma (Dom b)).A =>
         oracleProgram implementation (children q.1) q.2) := by
-  simp only [oracleProgram, eval_box, FreeM.liftM_comp]
-  rfl
+  simp only [oracleProgram, eval_box]
+  exact FreeM.liftM_comp _ _ _
 
 end PFunctor.Wiring
