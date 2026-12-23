@@ -743,7 +743,10 @@ theorem prEvent_guardedContextFork_eq_contextFork_component [DecidableEq ι]
     change Pr{let r ← ofFreeM (PFunctor.FreeM.map (β := Option (α × α)) _ _)}[r.isSome] = _
     rw [ofFreeM_map, prEvent_map]
     apply prEvent_congr
-    rintro (_ | v) <;> simp [classifyForkView_isSome, hit, accept, and_left_comm]
+    rintro (_ | v)
+    · simp
+    · simp only [Option.bind_some, classifyForkView_isSome, Option.elim, hit, accept]
+      exact and_left_comm
   rw [hfixed, contextFork_eq_forkBy, contextForkPaths_eq_forkBy]
   change _ = Pr{let r ← ofFreeM (PFunctor.FreeM.map (β := Option (α × α)) _ _)}[
     r.map (cf ∘ Prod.fst) = some (some s)]
@@ -755,8 +758,7 @@ theorem prEvent_guardedContextFork_eq_contextFork_component [DecidableEq ι]
     · simp [chosen]
     have ht := ((PFunctor.FreeM.some_mem_support_forkBy_iff main cf stop t r).mp hr).1
     simp only [chosen, Option.bind_some, Option.elim, classifyFork, accept]
-    split <;> simp_all
-    grind)]
+    split <;> simp [ht] <;> grind only)]
   classical
   rw [prEvent_eq_wpFold_lintegral, prEvent_eq_wpFold_lintegral]
   refine Eq.trans ?_ ((PFunctor.FreeM.wpFold_lintegral_forkBy_eq_forkUntil
