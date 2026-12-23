@@ -9,6 +9,7 @@ module
 public import VCVio.CryptoFoundations.Rewinding.SelectedTree
 public import VCVio.CryptoFoundations.Rewinding.ThresholdAnalysis
 public import VCVio.ProgramLogic.Unary.HoareTriple
+import Mathlib.Data.List.NodupEquivFin
 
 /-!
 # Observations of the threshold finder
@@ -32,22 +33,32 @@ private theorem erased_pool {C : Type} [DecidableEq C] {l : List C} (hd : l.Nodu
   ext x
   simp [hd.mem_erase_iff]
 
+private theorem untried_after_draw {C : Type} [DecidableEq C] {G : C → Type}
+    {l : List C} (hd : l.Nodup) (i : Fin l.length) {found : ∀ b, Option (G b)}
+    (hf : ∀ b ∈ l, found b = none) (v : Option (G l[i.val])) :
+    ∀ j ∈ l.eraseIdx i, Function.update found l[i.val] v j = none := by
+  intro j hj
+  rw [← hd.erase_getElem i.val i.isLt, hd.mem_erase_iff] at hj
+  rw [Function.update_of_ne hj.1, hf _ hj.2]
+
+private theorem wp_uniformFin_equiv {C : Type} [Fintype C] {n : ℕ}
+    (e : Fin (n + 1) ≃ C) (f : Fin (n + 1) → ℝ≥0∞) (g : C → ℝ≥0∞)
+    (h : ∀ i, f i = g (e i)) :
+    wp (ProbComp.uniformFin n) f = ∑ b, (Fintype.card C : ℝ≥0∞)⁻¹ * g b := by
+  rw [show wp (ProbComp.uniformFin n) f = _ from wp_uniformFin n f Lean.Order.bot,
+    div_eq_mul_inv, mul_comm, ← Finset.mul_sum, ← Fintype.card_congr e, Fintype.card_fin,
+    Fintype.sum_equiv e f g h]
+
 private theorem draw_pool {C : Type} [DecidableEq C] {l : List C} (hd : l.Nodup)
     {n : ℕ} (hl : l.length = n + 1)
     (f : Fin (n + 1) → ℝ≥0∞) (g : l.toFinset → ℝ≥0∞)
     (h : ∀ i, f i = g ⟨l[i.val]'(by omega), List.mem_toFinset.mpr (List.getElem_mem _)⟩) :
     wp (ProbComp.uniformFin n) f =
       ∑ b : l.toFinset, (l.toFinset.card : ℝ≥0∞)⁻¹ * g b := by
-  rw [show wp (ProbComp.uniformFin n) f = _ from wp_uniformFin n f Lean.Order.bot,
-    div_eq_mul_inv, mul_comm, ← Finset.mul_sum, List.toFinset_card_of_nodup hd, hl]
-  congr 1
-  refine Finset.sum_bij (fun i _ => ⟨l[i.val]'(by omega), List.mem_toFinset.mpr
-    (List.getElem_mem _)⟩) (fun _ _ => Finset.mem_univ _) ?_ ?_ (fun i _ => h i)
-  · intro i _ j _ e
-    exact Fin.ext (hd.getElem_inj_iff.mp (congrArg Subtype.val e))
-  · rintro ⟨x, hx⟩ _
-    obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp (List.mem_toFinset.mp hx)
-    exact ⟨⟨i, by omega⟩, Finset.mem_univ _, rfl⟩
+  rw [← Fintype.card_coe]
+  let e : Fin (n + 1) ≃ l.toFinset := (finCongr hl.symm).trans
+    ((List.Nodup.getEquiv l hd).trans (Equiv.subtypeEquivRight fun _ => List.mem_toFinset.symm))
+  exact wp_uniformFin_equiv e f g h
 
 variable {P : PFunctor.{0, 0}} [∀ a, Fintype (P.B a)] [∀ a, DecidableEq (P.B a)]
   [∀ a, MeasurableSpace (P.B a)] (ν : ∀ a, Measure (P.B a))
@@ -109,11 +120,7 @@ private theorem collect_eq_search
           cases z.1 <;> simp [more, tail]
         · refine congrArg _ (funext fun z => ?_)
           rw [wpFold_map']
-          have hu : ∀ j ∈ tail, Function.update found b z.1 j = none := by
-            intro j hj
-            have hm := List.mem_toFinset.mpr hj
-            rw [erased_pool hd i.val i.isLt, Finset.mem_erase] at hm
-            rw [Function.update_of_ne hm.1, hf j (List.mem_toFinset.mp hm.2)]
+          have hu := untried_after_draw hd i hf z.1
           have he := ih _ ht tail (hd.eraseIdx _) _ hu
             (if z.1.isSome then r else r + 1) (by
               rw [card_foundSet_update found (hf b hb)]
@@ -147,22 +154,13 @@ private theorem threshold_eq_findBelow [Nonempty (P.B a)] (hu : ∀ b, ν a {b} 
       LawfulMonad.pure_bind,
       chargedChild, StateT.run_mk, bind_map_left, wp_bind, findBelow]
     erw [wpFold_liftBind, OpSpec.finderRun_inl]
-    rw [show ∀ f, wp (ProbComp.uniformFin xs.length) f =
-        (∑ i, f i) / ((xs.length + 1 : ℕ) : ℝ≥0∞) from
-          fun f => wp_uniformFin _ _ Lean.Order.bot, div_eq_mul_inv, mul_comm, Finset.mul_sum]
-    refine Finset.sum_bij (fun i _ => (x :: xs)[i.val]) (fun _ _ => Finset.mem_univ _)
-      ?_ ?_ ?_
-    · intro i _ j _ e
-      exact Fin.ext (hd.getElem_inj_iff.mp e)
-    · intro b _
-      have hb : b ∈ x :: xs := List.mem_toFinset.mp (hall.symm ▸ Finset.mem_univ b)
-      obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.mp hb
-      exact ⟨⟨i, hi⟩, Finset.mem_univ _, rfl⟩
-    intro i _
+    have hall' (b : P.B a) : b ∈ x :: xs := List.mem_toFinset.mp (hall.symm ▸ Finset.mem_univ b)
+    simp_rw [hu]
+    apply wp_uniformFin_equiv (List.Nodup.getEquivOfForallMemList _ hd hall')
+    intro i
     let b := (x :: xs)[i.val]
     let tail := (x :: xs).eraseIdx i
-    rw [hu, ← hlen, wpFold_bind']
-    congr 1
+    rw [show (List.Nodup.getEquivOfForallMemList _ hd hall') i = b from rfl, wpFold_bind']
     let more := fun (ok : Bool) (cost : ℕ) =>
       if ok then
         wp ((collectChildren (fun j => StateT.lift (ProbComp.uniformFin j))
@@ -183,11 +181,8 @@ private theorem threshold_eq_findBelow [Nonempty (P.B a)] (hu : ∀ b, ν a {b} 
       | none => simp [more]
       | some w =>
         let init : ∀ j, Option (G j) := Function.update (fun _ => none) b (some w)
-        have hem : ∀ j ∈ tail, init j = none := by
-          intro j hj
-          have hm := List.mem_toFinset.mpr hj
-          rw [erased_pool hd i.val i.isLt, Finset.mem_erase] at hm
-          exact Function.update_of_ne hm.1 _ _
+        have hem : ∀ j ∈ tail, init j = none :=
+          untried_after_draw hd i (found := fun _ => none) (fun _ _ => rfl) (some w)
         have hcard : (foundSet init).card + r = r + 1 := by
           unfold init
           rw [card_foundSet_update _ rfl]
@@ -244,17 +239,14 @@ private theorem finder_askFin [∀ a, SampleableType (P.B a)]
     refine Eq.trans ?_ (hr.trans ?_)
     · apply wp_congr_of_support
       intro z hz
-      cases h : z.1 with
-      | none => simp [h]
-      | some ws =>
-        have hl := length_thresholdChildren_run ProbComp.uniformFin (chargedChild old)
-          (k (a 0)) (challengePool (C 0)) 0 z hz ws h
-        simp [h, assembleChildren, hl]
+      rw [Function.comp_apply]
+      dsimp only
+      rw [isSome_bind_assembleChildren (C := C) (k := fun i => k (a i)) z.1
+        (length_thresholdChildren_run ProbComp.uniformFin (chargedChild old)
+          (k (a 0)) (challengePool (C 0)) 0 z hz)]
     · have hm : FreeM.map g (askFin (n + 1) a) = FreeM.liftBind (a 0) next := by
         rw [askFin, FreeM.map_liftBind]
-        apply congrArg (FreeM.liftBind (a 0))
-        funext b
-        exact (FreeM.comp_map _ _ _).symm
+        exact congrArg (FreeM.liftBind (a 0)) (funext fun _ => (FreeM.comp_map _ _ _).symm)
       rw [hm, findWith, wpFold_map']
       refine congrArg _ (funext fun z => ?_)
       cases z.1 with

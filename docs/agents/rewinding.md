@@ -100,7 +100,10 @@ a pool, and no theorem yet relates their laws.
 challenges as a PolyFun program. `findChallenges` runs `FreeM.findWith` with the existing
 duplicate-free `challengePool` and carries a proof of acceptance at each selected leaf.
 A selected node stores a set of children. The executable `thresholdFinder` records them in
-draw order.
+draw order. Use `isSome_bind_assembleChildren` when support guarantees the required
+length. It preserves the Boolean observation under any postcondition on success and
+cost. For the draws, `simp` gives the size and underlying set of `challengePool`.
+`List.Nodup.getEquiv` identifies the positions with the remaining challenges.
 
 For positive thresholds,
 [`FinderObservation`](../../VCVio/CryptoFoundations/Rewinding/FinderObservation.lean)
