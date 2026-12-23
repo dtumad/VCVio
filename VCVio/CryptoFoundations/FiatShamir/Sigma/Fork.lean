@@ -738,6 +738,42 @@ private def FixedMissPrefix {M Commit Chal γ : Type} (offset : ℕ)
       let n := offset + PFunctor.TraceList.occurrences (Sum.inr ()) c.trace + 1
       (output c.residual p).2.2.take n = (output c.residual q).2.2.take n
 
+open PFunctor.FreeM in
+private theorem FixedMissPrefix.query {M Commit γ : Type} {offset : ℕ} {t : ℕ ⊕ Unit}
+    {k : (wrappedSpec Chal).Range t →
+      OracleComp (wrappedSpec Chal) (γ × SimState M Commit Chal)}
+    (here : t = Sum.inr () → ∀ u v (p : Path (k u)) (q : Path (k v)),
+      (output _ p).2.2.take (offset + 1) = (output _ q).2.2.take (offset + 1))
+    (below : ∀ u, FixedMissPrefix (offset + if t = Sum.inr () then 1 else 0) (k u)) :
+    FixedMissPrefix offset (liftM ((wrappedSpec Chal).query t) >>= k) := by
+  change FixedMissPrefix offset (liftBind (P := (wrappedSpec Chal).toPFunctor) t k)
+  unfold FixedMissPrefix
+  refine Cursor.forall_liftBind_iff.mpr ⟨?_, ?_⟩
+  · rintro h ⟨u, p⟩ ⟨v, q⟩
+    exact here (Option.some.inj h) u v p q
+  · intro u c h p q
+    rw [Cursor.trace_down]
+    cases t with
+    | inl n =>
+      erw [PFunctor.TraceList.occurrences_cons_of_ne (P := (wrappedSpec Chal).toPFunctor)
+        (by simp : Sum.inl n ≠ Sum.inr ()) u c.trace]
+      simpa using below u c h p q
+    | inr =>
+      erw [PFunctor.TraceList.occurrences_cons_self (P := (wrappedSpec Chal).toPFunctor)
+        (Sum.inr ()) u c.trace]
+      simpa [Nat.add_right_comm, Nat.add_assoc, Nat.add_comm] using below u c h p q
+
+open PFunctor.FreeM in
+private theorem take_output_log {γ : Type}
+    (Y : OracleComp (unifSpec + (M × Commit →ₒ Chal)) γ)
+    (cache : (M × Commit →ₒ Chal).QueryCache) (log : List (M × Commit))
+    (p : Path ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run
+      (cache, log))) : (output _ p).2.2.take log.length = log := by
+  have h := replayPathResult_mem_support_replayFirstRun _ p (mem_support_replayFirstPath _ p)
+  obtain ⟨tail, he⟩ := (queryLog_cache_outer_lockstep M Y cache log h).1
+  change (output _ p).2.2 = log ++ tail at he
+  rw [he, List.take_left]
+
 private theorem fixedMissPrefix {γ : Type}
     (Y : OracleComp (unifSpec + (M × Commit →ₒ Chal)) γ)
     (cache : (M × Commit →ₒ Chal).QueryCache) (log : List (M × Commit)) :
@@ -745,62 +781,27 @@ private theorem fixedMissPrefix {γ : Type}
       ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) Y).run (cache, log)) := by
   induction Y using OracleComp.inductionOn generalizing cache log with
   | pure x =>
-      rw [simulateQ_pure, StateT.run_pure]
-      unfold FixedMissPrefix
-      refine PFunctor.FreeM.Cursor.forall_pure_iff.mpr ?_
-      intro h
-      cases h
+    rw [simulateQ_pure, StateT.run_pure]
+    exact PFunctor.FreeM.Cursor.forall_pure_iff.mpr fun h => by cases h
   | query_bind t oa ih =>
-      rw [run_simulateQ_query_bind]
-      cases t with
-      | inl n =>
-          rw [QueryImpl.add_apply_inl, unifForward_run, bind_assoc]
-          change FixedMissPrefix log.length (PFunctor.FreeM.liftBind
-            (P := (wrappedSpec Chal).toPFunctor) (Sum.inl n) fun u =>
-              (simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) (oa u)).run
-                (cache, log))
-          unfold FixedMissPrefix
-          refine PFunctor.FreeM.Cursor.forall_liftBind_iff.mpr ?_
-          refine ⟨(fun h => by cases h), ?_⟩
-          intro u c h p q
-          rw [PFunctor.FreeM.Cursor.trace_down]
-          erw [PFunctor.TraceList.occurrences_cons_of_ne (P := (wrappedSpec Chal).toPFunctor)
-            (by simp : Sum.inl n ≠ Sum.inr ()) u c.trace]
-          exact ih u cache log c h p q
-      | inr mc =>
-          rw [QueryImpl.add_apply_inr]
-          cases hc : cache mc with
-          | some v =>
-              rw [roImpl_run_some M mc cache log v hc, pure_bind]
-              exact ih v cache log
-          | none =>
-              rw [roImpl_run_none M mc cache log hc, bind_assoc]
-              change FixedMissPrefix log.length (PFunctor.FreeM.liftBind
-                (P := (wrappedSpec Chal).toPFunctor) (Sum.inr ()) fun v =>
-                  (simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) (oa v)).run
-                    (cache.cacheQuery mc v, log ++ [mc]))
-              unfold FixedMissPrefix
-              refine PFunctor.FreeM.Cursor.forall_liftBind_iff.mpr ?_
-              constructor
-              · rintro _ ⟨v, p⟩ ⟨w, q⟩
-                have hext (u : Chal) (path : PFunctor.FreeM.Path
-                    ((simulateQ (unifForward M Commit Chal + roImpl M Commit Chal) (oa u)).run
-                      (cache.cacheQuery mc u, log ++ [mc]))) :
-                    (PFunctor.FreeM.output _ path).2.2.take (log.length + 1) = log ++ [mc] := by
-                  have h := replayPathResult_mem_support_replayFirstRun _ path
-                    (mem_support_replayFirstPath _ path)
-                  obtain ⟨tail, he⟩ := (queryLog_cache_outer_lockstep M (oa u)
-                    (cache.cacheQuery mc u) (log ++ [mc]) h).1
-                  change (PFunctor.FreeM.output _ path).2.2 = log ++ [mc] ++ tail at he
-                  rw [he, ← show (log ++ [mc]).length = log.length + 1 by simp, List.take_left]
-                exact (hext v p).trans (hext w q).symm
-              · intro v c h p q
-                rw [PFunctor.FreeM.Cursor.trace_down]
-                erw [PFunctor.TraceList.occurrences_cons_self (P := (wrappedSpec Chal).toPFunctor)
-                  (Sum.inr ()) v c.trace]
-                simpa only [List.length_append, List.length_singleton, Nat.add_right_comm,
-                  Nat.add_assoc, Nat.add_comm] using!
-                    ih v (cache.cacheQuery mc v) (log ++ [mc]) c h p q
+    rw [run_simulateQ_query_bind]
+    cases t with
+    | inl n =>
+      rw [QueryImpl.add_apply_inl, unifForward_run, bind_assoc]
+      simp only [pure_bind, wrappedUniformQuery]
+      exact FixedMissPrefix.query (t := .inl n) (fun h => by cases h) fun u => ih u cache log
+    | inr mc =>
+      rw [QueryImpl.add_apply_inr]
+      cases hc : cache mc with
+      | some v => rw [roImpl_run_some M mc cache log v hc, pure_bind]; exact ih v cache log
+      | none =>
+        simp only [roImpl_run_none M mc cache log hc, bind_assoc, pure_bind, wrappedChallengeQuery]
+        refine FixedMissPrefix.query (t := .inr ()) ?_ (fun v => ?_)
+        · intro _ u v p q
+          have hext (w : Chal) := take_output_log M (oa w) (cache.cacheQuery mc w) (log ++ [mc])
+          simp only [List.length_append, List.length_singleton] at hext
+          exact (hext u p).trans (hext v q).symm
+        · simpa using ih v (cache.cacheQuery mc v) (log ++ [mc])
 
 open PFunctor.FreeM in
 private theorem inner_prefix_det_one_more_inr {γ : Type}
@@ -944,6 +945,29 @@ lemma runTrace_queryLog_take_eq
     (runTrace_inv σ hr M nmaAdv pk h₁).1 (runTrace_inv σ hr M nmaAdv pk h₂).1
     p hlog₁ hlog₂
 
+private lemma runTrace_queryLog_take_eq_of_atCall [SampleableType Chal]
+    (nmaAdv : SignatureAlg.ManagedRoNmaAdversary (FiatShamir.inROM σ hr M))
+    (pk : Stmt) (n : ℕ) :
+    ∀ f : PFunctor.FreeM.Path.Forked (runTrace σ hr M nmaAdv pk),
+      PFunctor.FreeM.Cursor.atCall (P := (wrappedSpec Chal).toPFunctor) (Sum.inr ()) n f.1 = true →
+      (PFunctor.FreeM.output _ f.fst).queryLog.take (n + 1) =
+        (PFunctor.FreeM.output _ f.snd).queryLog.take (n + 1) := by
+  unfold runTrace
+  rw [bind_pure_comp]
+  intro f hf
+  let run := (simulateQ (unifForward M Commit Chal + roImpl M Commit Chal)
+    (nmaAdv.main pk)).run (∅, [])
+  obtain ⟨⟨c, i, j⟩, htrace, hhead, hi, hj⟩ :=
+    PFunctor.FreeM.Path.Forked.exists_of_map _ run f
+  have hprefix := fixedMissPrefix M (nmaAdv.main pk) ∅ [] c
+    (hhead.trans (PFunctor.FreeM.Cursor.head?_residual_of_atCall hf)) i j
+  change c.trace = f.1.trace at htrace
+  erw [← hi, ← hj]
+  simp only [PFunctor.FreeM.Path.Forked.fst, PFunctor.FreeM.Path.Forked.snd,
+    PFunctor.FreeM.Cursor.output_plug]
+  simpa only [List.length_nil, zero_add, htrace,
+    PFunctor.FreeM.Cursor.occurrences_trace_of_atCall hf] using hprefix
+
 end Coupling
 
 /-- If two successful contextual forks select the same fork index, their
@@ -968,26 +992,7 @@ lemma runTrace_target_eq_of_mem_contextFork
     contextFork_success_paths main qb (Sum.inr ()) cf hsup
   have ht : t = s := Option.some.inj (hcf.symm.trans h₁)
   subst t
-  have hfixed : ∀ (f : PFunctor.FreeM.Path.Forked main),
-      PFunctor.FreeM.Cursor.atCall (P := (wrappedSpec Chal).toPFunctor) (Sum.inr ()) s f.1 = true →
-      (PFunctor.FreeM.output main f.fst).queryLog.take (s.val + 1) =
-        (PFunctor.FreeM.output main f.snd).queryLog.take (s.val + 1) := by
-    unfold main runTrace
-    rw [bind_pure_comp]
-    intro f hf
-    let run := (simulateQ (unifForward M Commit Chal + roImpl M Commit Chal)
-      (nmaAdv.main pk)).run (∅, [])
-    obtain ⟨⟨c, i, j⟩, htrace, hhead, hi, hj⟩ :=
-      PFunctor.FreeM.Path.Forked.exists_of_map _ run f
-    have hprefix := fixedMissPrefix M (nmaAdv.main pk) ∅ [] c
-      (hhead.trans (PFunctor.FreeM.Cursor.head?_residual_of_atCall hf)) i j
-    change c.trace = f.1.trace at htrace
-    erw [← hi, ← hj]
-    simp only [PFunctor.FreeM.Path.Forked.fst, PFunctor.FreeM.Path.Forked.snd,
-      PFunctor.FreeM.Cursor.output_plug]
-    simpa only [List.length_nil, zero_add, htrace,
-      PFunctor.FreeM.Cursor.occurrences_trace_of_atCall hf] using hprefix
-  have heq := hfixed forked hstop
+  have heq := runTrace_queryLog_take_eq_of_atCall σ hr M nmaAdv pk s forked hstop
   apply Option.some.inj
   rw [← forkPoint_getElem?_eq_some_target (M := M) h₁,
     ← forkPoint_getElem?_eq_some_target (M := M) h₂]
