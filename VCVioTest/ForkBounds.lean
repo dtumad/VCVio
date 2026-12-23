@@ -34,6 +34,10 @@ example (us : List (spec.Range i)) :
     (seed.prependValues (u :: us)).pop i ≠ none := by
   grind
 
+example (us : List (spec.Range i)) (h : seed i = u :: us) :
+    seed.pop i = some (u, seed.update i us) := by
+  grind
+
 end seedUpdates
 
 section seeded
