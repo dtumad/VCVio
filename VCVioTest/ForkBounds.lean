@@ -40,6 +40,21 @@ example (main : OracleComp spec α) (qb : ι → ℕ) (js : List ι) (i : ι)
 
 end seeded
 
+section observations
+
+variable {ι : Type} {spec : OracleSpec ι} {α : Type} (main : OracleComp spec α)
+
+example [∀ t, DecidableEq (spec.Range t)] (qb : ι → ℕ) (i : ι)
+    (cf : α → Option (Fin (qb i + 1))) (r : Fin (qb i + 1) × PFunctor.FreeM.Path.Forked main)
+    (h : ¬r.2.Diverges) : ¬(OracleComp.classifyFork main qb i cf r).isSome := by
+  simp [h]
+
+example [AnswerMeasure spec] (p : α → Prop) (n : ℕ) :
+    Pr{let x ← main}[p x] ^ 2 + n ≠ (⊤ : ℝ≥0∞) := by
+  finiteness
+
+end observations
+
 section replay
 
 variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type}
