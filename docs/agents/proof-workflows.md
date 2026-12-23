@@ -48,6 +48,16 @@ rewrite of every event to a fold hides the event from the probability tactics.
 | `Finite α` or `Set.Finite (Set.univ : Set α)` | `infer_instance` or `exact Set.finite_univ` | A finite type |
 | Measurable compositions | `fun_prop` or `measurability` | Measurability of the components |
 
+Before registering an implication, test a caller missing its last premise.
+`#grind_lint inspect (min := 0) (detailed := 0) OracleSpec.QuerySeed.pop_eq_some_iff`
+shows synthetic instantiations. Compare actual proofs with the attribute disabled
+in a scratch section too. A successful pop exposes the head and remainder, but
+a failed lookup alone rarely warrants building a cut. Request
+`PFunctor.FreeM.Cursor.head?_cut_eq_none_of_locateAt?_eq_none` explicitly.
+For an expensive `simp_all`, try rewriting the one hypothesis needed by the goal.
+In `prEvent_guardedContextFork_eq_contextFork_component` the selector equality
+suffices for `simp [ht]` followed by `grind only`.
+
 For each new example, record the goal, the weakest imports and premises that worked,
 and a caller that exercises the rule. Check the cost of the helper and callers together.
 See [the fork examples](../../VCVioTest/ForkBounds.lean) for both success and rejection.
