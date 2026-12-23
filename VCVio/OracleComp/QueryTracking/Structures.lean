@@ -78,9 +78,6 @@ writer `AddWriterT (QueryCount ι)` stores a count as `Multiplicative (QueryCoun
 
 open ENNReal OracleSpec OracleComp
 
-/- Oracle query/answer pairs inhabit the index type of the corresponding polynomial functor. -/
-attribute [local implicit_reducible] PFunctor.Idx
-
 universe u v w
 
 namespace OracleSpec
@@ -743,7 +740,8 @@ variable {ι : Type u} {R S : OracleSpec.{u, v} ι} (e : ∀ input, R input ≃ 
 /-- Mapping retains chronological order, including repeated inputs. -/
 theorem mapAnswers_append (first second : QueryLog R) :
     mapAnswers e (first ++ second) = mapAnswers e first ++ mapAnswers e second := by
-  simp [mapAnswers]
+  simp only [mapAnswers, PFunctor.Trace.mapChart_apply]
+  exact List.map_append
 
 /-- A singleton answer is converted at its original input. -/
 @[simp] theorem mapAnswers_singleton (input : ι) (answer : R input) :
@@ -903,7 +901,8 @@ lemma countQ_eq_occurrences [DecidableEq ι] (log : QueryLog spec) (t : ι) :
     log.countQ (· = t) = PFunctor.TraceList.occurrences (P := spec.toPFunctor) t
       (FreeMonoid.ofList log) := by
   rw [countQ, getQ_eq_filter]
-  exact List.countP_eq_length_filter.symm
+  exact (PFunctor.TraceList.occurrences_eq_length_filter (P := spec.toPFunctor) t
+    (FreeMonoid.ofList log)).symm
 
 /-- Query-log lookup is the `OracleSpec` specialization of dependent lookup
 on PolyFun traces. -/
@@ -912,24 +911,13 @@ lemma getQueryValue?_eq_getAt? [DecidableEq ι]
     getQueryValue? log t n =
       PFunctor.TraceList.getAt? (P := spec.toPFunctor)
         (FreeMonoid.ofList log) t n := by
-  induction log generalizing n with
-  | nil => rfl
-  | cons entry log ih =>
-      rw [FreeMonoid.ofList_cons]
-      rcases entry with ⟨t', u⟩
-      by_cases h : t' = t
-      · subst t'
-        cases n with
-        | zero =>
-            rw [getQueryValue?_cons_self_zero,
-              PFunctor.TraceList.getAt?_cons_self_zero]
-        | succ n =>
-            rw [getQueryValue?_cons_self_succ,
-              PFunctor.TraceList.getAt?_cons_self_succ]
-            exact ih n
-      · rw [getQueryValue?_cons_of_ne ⟨t', u⟩ log t n (by simpa using h),
-          PFunctor.TraceList.getAt?_cons_of_ne h]
-        exact ih n
+  apply Option.ext
+  intro answer
+  refine Iff.trans ⟨getQ_getElem?_eq_of_getQueryValue?_eq_some log t n answer,
+    getQueryValue?_eq_some_of_getQ_getElem? log t n answer⟩ ?_
+  rw [getQ_eq_filter]
+  exact (PFunctor.TraceList.getAt?_eq_some_iff (P := spec.toPFunctor)
+    (FreeMonoid.ofList log) t n answer).symm
 
 /-- Whether `log` has an entry for the query `t`. -/
 def wasQueried [DecidableEq ι] (log : QueryLog spec) (t : spec.Domain) : Bool :=
@@ -938,7 +926,8 @@ def wasQueried [DecidableEq ι] (log : QueryLog spec) (t : spec.Domain) : Bool :
 lemma getQ_ne_nil_iff_mem_map_fst [DecidableEq ι]
     (log : QueryLog spec) (t : spec.Domain) :
     log.getQ (· = t) ≠ [] ↔ t ∈ log.map (fun e => e.1) := by
-  simp [getQ_eq_filter, List.filter_eq_nil_iff, List.mem_map]
+  simp only [getQ_eq_filter, ne_eq, List.filter_eq_nil_iff, decide_eq_true_eq, not_forall,
+    exists_prop, not_not, List.mem_map]
 
 lemma wasQueried_eq_decide_mem_map_fst [DecidableEq ι]
     (log : QueryLog spec) (t : spec.Domain) :
