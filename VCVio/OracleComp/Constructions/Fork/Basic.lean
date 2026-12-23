@@ -75,6 +75,13 @@ variable {P : PFunctor.{0, u}} {α : Type} {target : P.A} {program : FreeM P α}
 
 namespace Occurrence
 
+/-- A typed occurrence stops the corresponding numbered rule. -/
+@[simp]
+theorem atCall_toCursor [DecidableEq P.A] (occ : Occurrence target program n) :
+    atCall target n occ.toCursor = true :=
+  decide_eq_true ⟨rfl, occ.occurrences_before⟩
+
+
 /-- Cutting a completed occurrence retains the answer and the entire suffix. -/
 private theorem cut_plug [DecidableEq P.A] (occ : Occurrence target program n) (b : P.B target)
     (p : Path (occ.resume b)) :
@@ -102,6 +109,18 @@ end Occurrence
     (⟨view.second.answer, view.second.suffix⟩ :
       Path (FreeM.liftBind target view.occurrence.resume))⟩
 
+@[simp, grind =]
+theorem ForkView.fst_toForked (v : ForkView target program n) :
+    v.toForked.fst = v.firstPath := rfl
+
+@[simp, grind =]
+theorem ForkView.snd_toForked (v : ForkView target program n) :
+    v.toForked.snd = v.secondPath := rfl
+
+@[simp, grind =]
+theorem ForkView.diverges_toForked (v : ForkView target program n) :
+    v.toForked.Diverges ↔ v.firstAnswer ≠ v.secondAnswer := Iff.rfl
+
 /-- Rerunning at a located call agrees as a program with completing the occurrence again. -/
 theorem Located.rerun_cut [DecidableEq P.A] {path : Path program}
     (loc : Located target program path n) :
@@ -112,6 +131,35 @@ theorem Located.rerun_cut [DecidableEq P.A] {path : Path program}
   simp only [Occurrence.residual_toCursor, withPath_liftBind, map_liftBind, ← FreeM.comp_map]
   rfl
 
+
+/-- If the path misses the numbered call, its cut is terminal. -/
+@[grind →]
+theorem head?_cut_eq_none_of_locateAt?_eq_none [DecidableEq P.A] {path : Path program}
+    (h : locateAt? target program path n = none) :
+    head? (Path.cut program (atCall target n) path).1.residual = none := by
+  grind [locateAt?_isSome_iff_lt_occurrences, Path.head?_residual_cut_atCall_ne_none_iff]
+
+/-- Observe a rerun at a numbered call. On paths that miss the call the two paths
+coincide, so only the value of the observation there matters. -/
+theorem map_rerun_cut_atCall [DecidableEq P.A] {β : Type} (i : P.A) (t : FreeM P α)
+    (k : ℕ) (path : Path t) (f : Path.Forked t → β) (b : β)
+    (miss : locateAt? i t path k = none →
+      ∀ r : Path.Forked t, r.fst = path → ¬ r.Diverges → f r = b) :
+    FreeM.map f (Path.cut t (atCall i k) path).rerun =
+      match locateAt? i t path k with
+      | none => pure b
+      | some loc => FreeM.map (fun v => f v.toForked) loc.fork := by
+  cases hl : locateAt? i t path k with
+  | some loc => simp only [loc.rerun_cut, ← FreeM.comp_map]; rfl
+  | none =>
+    have hend := head?_cut_eq_none_of_locateAt?_eq_none hl
+    have hpath := Path.toPath_cut t (atCall i k) path
+    generalize Path.cut t (atCall i k) path = p at *
+    rcases p with ⟨⟨r, spine⟩, suffix⟩
+    cases r using FreeM.rec with
+    | pure x =>
+      exact congrArg FreeM.pure (miss hl ⟨⟨.pure x, spine⟩, suffix, suffix⟩ hpath id)
+    | liftBind => contradiction
 
 /-- A fixed fork can be observed through the stopping rule whenever a missing call
 gives the default result. -/
@@ -124,21 +172,8 @@ theorem map_locateAndForkAt_eq_forkUntil [DecidableEq P.A] {β : Type}
   rw [map_locateAndForkAt, ← withPath_bind_rerun_cut, FreeM.map_bind]
   apply congrArg (FreeM.bind (withPath t))
   funext path
-  cases hl : locateAt? i t path k with
-  | some loc => simp only [loc.rerun_cut, ← FreeM.comp_map]; rfl
-  | none =>
-    have hend : head? (Path.cut t (atCall i k) path).1.residual = none := by
-      by_contra h
-      have hs := (locateAt?_isSome_iff_lt_occurrences i t path k).2
-        ((Path.head?_residual_cut_atCall_ne_none_iff i k t path).1 h)
-      simp [hl] at hs
-    have hpath := Path.toPath_cut t (atCall i k) path
-    generalize Path.cut t (atCall i k) path = p at *
-    rcases p with ⟨⟨r, spine⟩, suffix⟩
-    cases r using FreeM.rec with
-    | pure x =>
-      exact congrArg FreeM.pure (miss path hl ⟨⟨.pure x, spine⟩, suffix, suffix⟩ hpath id).symm
-    | liftBind => contradiction
+  rw [map_rerun_cut_atCall i t k path f b (miss path)]
+  cases locateAt? i t path k <;> rfl
 
 end PFunctor.FreeM.Cursor
 
@@ -336,6 +371,25 @@ theorem prEvent_eq_wpFold_lintegral [OracleSpec.AnswerMeasure spec] {β : Type}
   rw [ProgramLogic.prEvent_eq_wp_indicator, ProgramLogic.wp_eq_wpFold]
 
 open PFunctor.FreeM in
+/-- Evaluate an event on a located fork using the stopping rule. On paths where the
+numbered query is missing, the event must reject the coincident pair. -/
+theorem prEvent_locateAndForkAt [DecidableEq ι] [AnswerMeasure spec]
+    (main : OracleComp spec α) (i : ι) (n : ℕ) (p : Path.Forked main → Prop)
+    (miss : ∀ path, Cursor.locateAt? (P := spec.toPFunctor) i main path n = none →
+      ∀ r : Path.Forked main, r.fst = path → ¬r.Diverges → ¬p r) :
+    Pr{let v ← ofFreeM (Cursor.locateAndForkAt (P := spec.toPFunctor) i main n)}[
+      v.elim False fun w => p w.toForked] =
+    Pr{let r ← ofFreeM (forkUntil main (Cursor.atCall (P := spec.toPFunctor) i n))}[p r] := by
+  classical
+  have heq := Cursor.map_locateAndForkAt_eq_forkUntil (P := spec.toPFunctor) i main n
+    (fun r => decide (p r)) false (fun path h r hr hd => decide_eq_false (miss path h r hr hd))
+  rw [← prEvent_map _ (fun r => decide (p r)) (· = true) |>.trans
+    (prEvent_congr _ _ p fun _ => decide_eq_true_iff), ← ofFreeM_map (fun r => decide (p r)),
+    ← heq, ofFreeM_map, prEvent_map]
+  apply prEvent_congr
+  rintro (_ | v) <;> simp
+
+open PFunctor.FreeM in
 /-- **Forking lemma** at a fixed index. Let `acc` be the probability that `observe` maps the
 output of `main` to `some value`. If every such run makes the `n`-th query with input `i`
 (`OutputSelectsOccurrence`), then both runs of `observedForkPair main i n observe` map to
@@ -351,30 +405,17 @@ theorem prEvent_sq_le_observedForkPair [DecidableEq ι]
   let : ∀ a, MeasurableSpace (spec.toPFunctor.B a) := fun _ => ⊤
   have : ∀ a, DiscreteMeasurableSpace (spec.toPFunctor.B a) := fun _ => ⟨fun _ => trivial⟩
   let good := fun x => observe x = some value
-  let both := fun r : Path.Forked main =>
-    decide (good (output main r.fst) ∧ good (output main r.snd))
-  have heq := PFunctor.FreeM.Cursor.map_locateAndForkAt_eq_forkUntil
-    (P := spec.toPFunctor) i main n both false (by
-      intro path hm r hr _
-      have h : ¬good (output main path) := fun hg => by
-        have := hselect path hg
-        simp [hm] at this
-      simp [both, hr, h])
-  let whole : OracleComp spec (Path.Forked main) :=
-    forkUntil main (PFunctor.FreeM.Cursor.atCall (P := spec.toPFunctor) i n)
-  have hevent : Pr{let pair ← observedForkPair main i n observe}[
-      pair = some (some value, some value)] = Pr{let r ← whole}[both r] := by
-    rw [← prEvent_map whole both (· = true)]
-    unfold whole
-    change _ = Pr{let b ← ofFreeM (PFunctor.FreeM.map both _)}[b = true]
-    rw [← heq, ofFreeM_map, observedForkPair, prEvent_map, prEvent_map]
-    apply prEvent_congr
-    rintro (_ | v)
-    · simp
-    · change some (_, _) = some (_, _) ↔ decide (_ ∧ _) = true
-      simp [good]
-      rfl
-  rw [hevent, prEvent_eq_wpFold_lintegral, prEvent_eq_wpFold_lintegral]
+  let both := fun r : Path.Forked main => good (output main r.fst) ∧ good (output main r.snd)
+  have miss : ∀ path, Cursor.locateAt? (P := spec.toPFunctor) i main path n = none →
+      ∀ r : Path.Forked main, r.fst = path → ¬r.Diverges → ¬both r := by
+    rintro path h r hr _ ⟨h₁, _⟩
+    rw [hr] at h₁
+    simpa [h] using hselect path h₁
+  conv_rhs =>
+    rw [observedForkPair, prEvent_map, prEvent_congr _ _
+      (fun v => v.elim False fun w => both w.toForked) (by rintro (_ | v) <;> simp [both, good]),
+      prEvent_locateAndForkAt main i n both miss]
+  rw [prEvent_eq_wpFold_lintegral, prEvent_eq_wpFold_lintegral]
   refine (sq_wpFold_lintegral_le_forkUntil (P := spec.toPFunctor)
     (fun a => AnswerMeasure.toMeasure (spec := spec) a) main
     (PFunctor.FreeM.Cursor.atCall i n) (fun x => if good x then 1 else 0)).trans_eq ?_
