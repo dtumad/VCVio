@@ -194,15 +194,8 @@ theorem prEvent_interleavedInitialCacheBad_le_expectedCharge
         bad t (completeTable cache p.1)] := by
     apply prEvent_mono_of_support
     intro p hp he
-    obtain ⟨g, _, hp'⟩ := mem_support_bind_peel ($ᵗ (∀ d, R d))
-      (fun g => do
-        let z ← fixedTableLoggedRun oa (completeTable cache g) cache
-        pure (g, z)) hp
-    obtain ⟨z, hz, hp''⟩ := mem_support_bind_peel
-      (fixedTableLoggedRun oa (completeTable cache g) cache)
-      (fun z => pure (g, z)) hp'
-    have hp_eq : p = (g, z) := eq_of_mem_support_pure (g, z) hp''
-    subst p
+    simp only [mx, MonadAttach.mem_support_bind, MonadAttach.mem_support_pure] at hp
+    obtain ⟨g, _, z, hz, rfl⟩ := hp
     simpa only [completeTable_idempotent] using
       htrace (completeTable cache g) z hz he
   have heager : 𝒟[randomOracleLoggedRun oa cache] = 𝒟[Prod.snd <$> mx] := by

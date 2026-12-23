@@ -541,14 +541,8 @@ theorem prEvent_interleavedFreshBad_le_expectedCharge
       Pr{let p ← mx}[∃ t ∈ freshKeysOfLog p.2.1.2, bad t p.1] := by
     apply prEvent_mono_of_support
     intro p hp he
-    obtain ⟨g, _, hp'⟩ := mem_support_bind_peel ($ᵗ (∀ d, R d))
-      (fun g => do
-        let z ← fixedTableLoggedRun oa g ∅
-        pure (g, z)) hp
-    obtain ⟨z, hz, hp''⟩ := mem_support_bind_peel (fixedTableLoggedRun oa g ∅)
-      (fun z => pure (g, z)) hp'
-    have hp_eq : p = (g, z) := eq_of_mem_support_pure (g, z) hp''
-    subst p
+    simp only [mx, MonadAttach.mem_support_bind, MonadAttach.mem_support_pure] at hp
+    obtain ⟨g, _, z, hz, rfl⟩ := hp
     exact htrace g z hz he
   have heager : 𝒟[randomOracleLoggedRun oa ∅] = 𝒟[Prod.snd <$> mx] := by
     rw [evalDist_randomOracleLoggedRun_eq_fixedTable_finite oa ∅]
