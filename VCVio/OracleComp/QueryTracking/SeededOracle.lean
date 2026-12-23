@@ -280,36 +280,30 @@ open MeasureTheory
 
 variable {ι : Type} [DecidableEq ι] {spec : OracleSpec.{0, 0} ι}
 
+/-- The seeded oracle consumes exactly the answers removed by running with a supply. -/
+theorem run_simulateQ_seededOracle {α : Type} (oa : OracleComp spec α) (seed : QuerySeed spec) :
+    (simulateQ spec.seededOracle oa).run seed =
+      PFunctor.Supply.runOr (P := spec.toPFunctor) oa seed := by
+  induction oa using OracleComp.inductionOn generalizing seed with
+  | pure => rfl
+  | query_bind t mx ih =>
+    rw [run_simulateQ_query_bind]
+    cases h : seed t with
+    | nil =>
+      rw [seededOracle.run_nil h, bind_map_left]
+      simp only [ih]
+      exact (@PFunctor.Supply.runOr_liftBind_of_nil spec.toPFunctor _ α t mx seed h).symm
+    | cons u us =>
+      rw [seededOracle.run_cons h, pure_bind, ih]
+      exact (@PFunctor.Supply.runOr_liftBind_of_cons spec.toPFunctor _ α t mx seed u us h).symm
+
 /-- The seeded oracle runs a computation against its seed as a supply. -/
 theorem run'_simulateQ_seededOracle {α : Type} (oa : OracleComp spec α) (seed : QuerySeed spec) :
     (simulateQ spec.seededOracle oa).run' seed =
       (Prod.fst <$> PFunctor.Supply.runOr (P := spec.toPFunctor) oa seed :
         OracleComp spec α) := by
-  induction oa using OracleComp.inductionOn generalizing seed with
-  | pure x => rfl
-  | query_bind t mx ih =>
-    simp only [simulateQ_bind, simulateQ_query, OracleQuery.cont_query,
-      OracleQuery.input_query, id_map]
-    rw [seededOracle.run'_bind_query_eq_pop t mx]
-    change _ = (Prod.fst <$> PFunctor.Supply.runOr (P := spec.toPFunctor)
-      (PFunctor.FreeM.liftBind t mx) seed : OracleComp spec α)
-    cases h : seed t with
-    | nil =>
-      have e : PFunctor.Supply.runOr (P := spec.toPFunctor) (PFunctor.FreeM.liftBind t mx) seed =
-          PFunctor.FreeM.liftBind t fun u =>
-            PFunctor.Supply.runOr (P := spec.toPFunctor) (mx u) seed :=
-        @PFunctor.Supply.runOr_liftBind_of_nil spec.toPFunctor _ α t mx seed h
-      rw [show seed.pop t = none by simp [QuerySeed.pop, h]]
-      refine (congrArg (fun k => (liftM (OracleSpec.query t) : OracleComp spec _) >>= k)
-        (funext fun u => ih u seed)).trans ?_
-      exact (congrArg (fun p => (Prod.fst <$> p : OracleComp spec α)) e).symm
-    | cons u us =>
-      have e : PFunctor.Supply.runOr (P := spec.toPFunctor) (PFunctor.FreeM.liftBind t mx) seed =
-          PFunctor.Supply.runOr (P := spec.toPFunctor) (mx u)
-            (PFunctor.Supply.update (P := spec.toPFunctor) seed t us) :=
-        @PFunctor.Supply.runOr_liftBind_of_cons spec.toPFunctor _ α t mx seed u us h
-      rw [show seed.pop t = some (u, seed.update t us) by simp [QuerySeed.pop, h]]
-      exact (ih u _).trans (congrArg (fun p => (Prod.fst <$> p : OracleComp spec α)) e).symm
+  exact congrArg (fun x => (Prod.fst <$> x : OracleComp spec α))
+    (run_simulateQ_seededOracle oa seed)
 
 /-- **Eager equals lazy for the seeded oracle.** For any answer measures on countable answers,
 sampling a seed with one query for each listed position and running the seeded oracle on it has
@@ -319,12 +313,7 @@ theorem evalDist_sample_bind_run'_seededOracle [spec.AnswerMeasure]
     (oa : OracleComp spec α) :
     𝒟[(PFunctor.Supply.sample (P := spec.toPFunctor) positions : OracleComp spec (QuerySeed spec))
       >>= fun seed => (simulateQ spec.seededOracle oa).run' seed] = 𝒟[oa] := by
-  have hk : (fun seed : QuerySeed spec => (simulateQ spec.seededOracle oa).run' seed) =
-      fun seed => (Prod.fst <$> PFunctor.Supply.runOr (P := spec.toPFunctor) oa seed :
-        OracleComp spec α) :=
-    funext fun seed => run'_simulateQ_seededOracle oa seed
-  refine (congrArg (fun k => 𝒟[(PFunctor.Supply.sample (P := spec.toPFunctor) positions :
-    OracleComp spec (QuerySeed spec)) >>= k]) hk).trans ?_
+  rw [funext (run'_simulateQ_seededOracle oa)]
   let _ : ∀ t, MeasurableSpace (spec.toPFunctor.B t) := fun _ => ⊤
   have _ : ∀ t, MeasurableSingletonClass (spec.toPFunctor.B t) := fun _ => ⟨fun _ => trivial⟩
   have _ : ∀ t, Countable (spec.toPFunctor.B t) := ‹_›
@@ -337,17 +326,8 @@ private theorem prependValues_cons (rest : QuerySeed spec) {j : ι} (x : spec.Ra
     rest.prependValues (x :: xs) =
       PFunctor.Supply.cons (P := spec.toPFunctor) (rest.prependValues xs) j x := by
   funext i
-  by_cases hi : i = j
-  · subst hi
-    simp [QuerySeed.prependValues, PFunctor.Supply.cons, QuerySeed.update]
-  · simp [QuerySeed.prependValues, PFunctor.Supply.cons, QuerySeed.update, hi]
-
-private theorem prependValues_nil (rest : QuerySeed spec) (j : ι) :
-    rest.prependValues ([] : List (spec.Range j)) = rest := by
-  funext i
-  by_cases hi : i = j
-  · subst hi; simp [QuerySeed.prependValues, QuerySeed.update]
-  · simp [QuerySeed.prependValues, QuerySeed.update, hi]
+  by_cases hi : i = j <;>
+    simp [hi, QuerySeed.prependValues, PFunctor.Supply.cons, QuerySeed.update]
 
 section Generate
 
@@ -378,8 +358,8 @@ private theorem evalDist_replicate_bind (j : ι) {β : Type} [MeasurableSpace β
         𝒟[(PFunctor.Supply.sample (P := spec.toPFunctor) (List.replicate n j ++ ps) :
           OracleComp spec _) >>= g]
   | 0, g => by
-      simp only [replicate, liftComp_pure, pure_bind, prependValues_nil, List.replicate_zero,
-        List.nil_append]
+      simp only [replicate, liftComp_pure, pure_bind, QuerySeed.prependValues_nil,
+        List.replicate_zero, List.nil_append]
       exact hM g
   | n + 1, g => by
       simp only [replicate, liftComp_bind, liftComp_pure, bind_assoc, pure_bind,
@@ -424,35 +404,22 @@ theorem sq_prEvent_le_prEvent_seeded_pair (qc : ι → ℕ) (js : List ι) (i : 
         let u ← liftComp ($ᵗ spec.Range i) spec
         let b ← (simulateQ seededOracle main).run' ((σ.takeAtIndex i n).addValue i u)
         return (a, b) : OracleComp spec (α × α))}[p r.1 ∧ p r.2] := by
-  have _ : ∀ t, Countable (spec.Range t) := fun t =>
-    have := UniformAnswerMeasure.finite_range (spec := spec) t; inferInstance
   let _ : MeasurableSpace α := ⊤
-  let R : QuerySeed spec → OracleComp spec α := fun σ =>
-    (Prod.fst <$> PFunctor.Supply.runOr (P := spec.toPFunctor) main σ : OracleComp spec α)
-  let prog : (QuerySeed spec → OracleComp spec α) → OracleComp spec (α × α) := fun K => do
-    let σ ← liftComp (generateSeed spec qc js) spec
-    let a ← K σ
-    let u ← liftComp ($ᵗ spec.Range i) spec
-    let b ← K ((σ.takeAtIndex i n).addValue i u)
-    return (a, b)
-  have hK : (fun σ : QuerySeed spec => (simulateQ spec.seededOracle main).run' σ) = R :=
-    funext fun σ => run'_simulateQ_seededOracle main σ
-  have hfork : 𝒟[prog R] = 𝒟[(PFunctor.Supply.forkAt (P := spec.toPFunctor)
-      (seedPositions qc js) main i n : OracleComp spec (α × α))] := by
-    refine (evalDist_liftComp_generateSeed_bind qc js _).trans ?_
-    refine evalDist_bind_congr _ _ _ fun σ => evalDist_bind_congr _ _ _ fun a => ?_
-    exact evalDist_liftComp_uniformSample_bind i _
-  change Pr{let x ← main}[p x] ^ 2 ≤
-    Pr{let r ← prog fun σ => (simulateQ seededOracle main).run' σ}[p r.1 ∧ p r.2]
-  rw [hK, prEvent_eq_evalDist main p measurable_from_top,
-    prEvent_eq_evalDist (prog R) (fun r : α × α => p r.1 ∧ p r.2)
-      ((measurable_from_top.comp measurable_fst).and (measurable_from_top.comp measurable_snd)),
-    hfork]
   let _ : ∀ t, MeasurableSpace (spec.toPFunctor.B t) := fun _ => ⊤
   have _ : ∀ t, MeasurableSingletonClass (spec.toPFunctor.B t) := fun _ => ⟨fun _ => trivial⟩
-  have _ : ∀ t, Countable (spec.toPFunctor.B t) := ‹_›
-  exact PFunctor.Supply.sq_measureFold_le_measureFold_forkAt AnswerMeasure.toMeasure
-    (seedPositions qc js) main i n (S := {x : α | p x}) MeasurableSpace.measurableSet_top
+  have _ : ∀ t, Countable (spec.toPFunctor.B t) := UniformAnswerMeasure.countable_range
+  rw [prEvent_eq_evalDist main p measurable_from_top,
+    prEvent_eq_evalDist _ (fun r : α × α => p r.1 ∧ p r.2)
+      ((measurable_from_top.comp measurable_fst).and (measurable_from_top.comp measurable_snd))]
+  simp_rw [run'_simulateQ_seededOracle]
+  refine (PFunctor.Supply.sq_measureFold_le_measureFold_forkAt AnswerMeasure.toMeasure
+    (seedPositions qc js) main i n (S := {x : α | p x})
+      MeasurableSpace.measurableSet_top).trans_eq ?_
+  symm
+  refine congrArg (fun μ : MeasureTheory.Measure (α × α) => μ {r | p r.1 ∧ p r.2}) ?_
+  refine (evalDist_liftComp_generateSeed_bind qc js _).trans ?_
+  refine evalDist_bind_congr _ _ _ fun σ => evalDist_bind_congr _ _ _ fun a => ?_
+  exact evalDist_liftComp_uniformSample_bind i _
 
 end Generate
 
@@ -502,9 +469,7 @@ theorem evalDist_liftComp_generateSeed_bind_simulateQ_run' (qc : ι₀ → ℕ) 
     𝒟[(do
       let seed ← liftComp (generateSeed spec₀ qc js) spec₀
       (simulateQ seededOracle oa).run' seed : OracleComp spec₀ α)] = 𝒟[oa] := by
-  have _ : ∀ t, Countable (spec₀.Range t) := fun t =>
-    have := UniformAnswerMeasure.finite_range (spec := spec₀) t
-    inferInstance
+  have _ : ∀ t, Countable (spec₀.Range t) := UniformAnswerMeasure.countable_range
   rw [evalDist_liftComp_generateSeed_bind]
   exact evalDist_sample_bind_run'_seededOracle _ oa
 
@@ -515,19 +480,13 @@ theorem evalDist_liftComp_uniformSample_bind_simulateQ_run'_addValue (σ : Query
       let u ← liftComp ($ᵗ spec₀.Range i) spec₀
       (simulateQ seededOracle oa).run' (σ.addValue i u) : OracleComp spec₀ α)] =
     𝒟[((simulateQ seededOracle oa).run' σ : OracleComp spec₀ α)] := by
-  have : ∀ t, Countable (spec₀.Range t) := fun t =>
-    have := UniformAnswerMeasure.finite_range (spec := spec₀) t
-    inferInstance
-  rw [evalDist_liftComp_uniformSample_bind, run'_simulateQ_seededOracle]
+  have : ∀ t, Countable (spec₀.Range t) := UniformAnswerMeasure.countable_range
+  rw [evalDist_liftComp_uniformSample_bind]
   let σ' : PFunctor.Supply spec₀.toPFunctor := σ
-  have hk : (fun u => (simulateQ spec₀.seededOracle oa).run' (σ.addValue i u)) =
-      fun u => (Prod.fst <$> PFunctor.Supply.runOr (P := spec₀.toPFunctor) oa
-        (σ' ++ PFunctor.Supply.cons (P := spec₀.toPFunctor) ∅ i u) : OracleComp spec₀ α) :=
-    funext fun u => (run'_simulateQ_seededOracle oa _).trans (congrArg
-      (fun s => (Prod.fst <$> PFunctor.Supply.runOr (P := spec₀.toPFunctor) oa s :
-        OracleComp spec₀ α)) (PFunctor.Supply.addValues_eq_append σ' u))
-  refine (congrArg (fun k => 𝒟[(liftM (OracleSpec.query i) : OracleComp spec₀ (spec₀.Range i))
-    >>= k]) hk).trans ?_
+  have h (u : spec₀.Range i) : σ.addValue i u =
+      σ' ++ PFunctor.Supply.cons (P := spec₀.toPFunctor) ∅ i u :=
+    PFunctor.Supply.addValues_eq_append σ' u
+  simp_rw [run'_simulateQ_seededOracle, h]
   let _ : ∀ t, MeasurableSpace (spec₀.toPFunctor.B t) := fun _ => ⊤
   have _ : ∀ t, MeasurableSingletonClass (spec₀.toPFunctor.B t) := fun _ => ⟨fun _ => trivial⟩
   have _ : ∀ t, Countable (spec₀.toPFunctor.B t) := ‹_›
@@ -753,8 +712,7 @@ theorem isPerIndexQueryBound_run'_takeAtIndex
     (oa := oa) (qb := qb) (residual := Function.update 0 i (qb i - k))
     (seed := seed.takeAtIndex i k) hqb ?_
   intro t
-  grind [QuerySeed.takeAtIndex_apply_self, QuerySeed.takeAtIndex_apply_of_ne,
-    Function.update_of_ne]
+  grind [QuerySeed.takeAtIndex_apply_of_ne, Function.update_of_ne]
 
 /-- After rewinding to query index `s` and appending one fresh answer at oracle `i`, the replayed
 run can still make live queries only to `i`, with at most `qb i - (s + 1)` such queries left. -/

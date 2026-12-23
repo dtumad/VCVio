@@ -22,6 +22,20 @@ open MeasureTheory OracleSpec ENNReal Finset
 
 namespace VCVioTest.ForkBounds
 
+section seedUpdates
+
+variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} (seed : spec.QuerySeed)
+    (i : ι) (u v : spec.Range i)
+
+example : (seed.prependValues [u, v]).pop i = some (u, seed.prependValues [v]) := by
+  simp
+
+example (us : List (spec.Range i)) :
+    (seed.prependValues (u :: us)).pop i ≠ none := by
+  grind
+
+end seedUpdates
+
 section seeded
 
 variable {ι : Type} [DecidableEq ι] {spec : OracleSpec ι} {α : Type}
