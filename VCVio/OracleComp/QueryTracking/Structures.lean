@@ -743,11 +743,7 @@ variable {ι : Type u} {R S : OracleSpec.{u, v} ι} (e : ∀ input, R input ≃ 
 /-- Mapping retains chronological order, including repeated inputs. -/
 theorem mapAnswers_append (first second : QueryLog R) :
     mapAnswers e (first ++ second) = mapAnswers e first ++ mapAnswers e second := by
-  let entryMap : ((input : ι) × R input) → Option ((input : ι) × S input) :=
-    fun entry => some ⟨entry.1, (e entry.1) entry.2⟩
-  change (first ++ second).filterMap entryMap =
-    first.filterMap entryMap ++ second.filterMap entryMap
-  exact List.filterMap_append
+  simp [mapAnswers]
 
 /-- A singleton answer is converted at its original input. -/
 @[simp] theorem mapAnswers_singleton (input : ι) (answer : R input) :
@@ -788,12 +784,15 @@ lemma getQ_singleton (t : spec.Domain) (u : spec.Range t)
     getQ (singleton t u) p = if p t then [⟨t, u⟩] else [] := by
   simp [singleton, getQ]
 
+/-- Filtering the log by the input retains the full dependent entries in order. -/
+lemma getQ_eq_filter (log : QueryLog spec) (p : spec.Domain → Prop) [DecidablePred p] :
+    log.getQ p = log.filter (fun e => p e.1) := by
+  induction log <;> simp [getQ_cons, List.filter_cons, *]
+
 @[simp]
 lemma getQ_append (log log' : QueryLog spec) (p : spec.Domain → Prop) [DecidablePred p] :
     (log ++ log').getQ p = log.getQ p ++ log'.getQ p := by
-  induction log with
-  | nil => rfl
-  | cons hd tl ih => grind [getQ_cons]
+  simp only [getQ_eq_filter, List.filter_append]
 
 end getQ
 
@@ -859,7 +858,8 @@ lemma getQueryValue?_eq_some_of_getQ_getElem? [DecidableEq ι]
 lemma getQ_eq_mem [DecidableEq ι] (log : QueryLog spec) (t : ι)
     {entry : (t' : ι) × spec.Range t'} (h : entry ∈ log.getQ (· = t)) :
     entry.1 = t := by
-  induction log <;> grind [QueryLog.getQ_cons, QueryLog.getQ_nil]
+  rw [getQ_eq_filter] at h
+  simpa using (List.mem_filter.mp h).2
 
 /-- If the `t`-filtered log has at least `n + 1` entries, then the indexed
 lookup succeeds. -/
@@ -902,20 +902,8 @@ generic occurrence count on erased polynomial traces. -/
 lemma countQ_eq_occurrences [DecidableEq ι] (log : QueryLog spec) (t : ι) :
     log.countQ (· = t) = PFunctor.TraceList.occurrences (P := spec.toPFunctor) t
       (FreeMonoid.ofList log) := by
-  change log.countQ (· = t) = log.countP (fun event => decide (event.1 = t))
-  induction log with
-  | nil => rfl
-  | cons entry log ih =>
-      rcases entry with ⟨t', u⟩
-      by_cases h : t' = t
-      · subst t'
-        simp only [QueryLog.countQ, QueryLog.getQ_cons, ite_eq_left trivial,
-          List.length_cons]
-        rw [List.countP_cons_of_pos (by simp)]
-        simpa [QueryLog.countQ] using ih
-      · simp only [QueryLog.countQ, QueryLog.getQ_cons, ite_eq_right h]
-        rw [List.countP_cons_of_neg (by simp [h])]
-        simpa [QueryLog.countQ] using ih
+  rw [countQ, getQ_eq_filter]
+  exact List.countP_eq_length_filter.symm
 
 /-- Query-log lookup is the `OracleSpec` specialization of dependent lookup
 on PolyFun traces. -/
@@ -950,9 +938,7 @@ def wasQueried [DecidableEq ι] (log : QueryLog spec) (t : spec.Domain) : Bool :
 lemma getQ_ne_nil_iff_mem_map_fst [DecidableEq ι]
     (log : QueryLog spec) (t : spec.Domain) :
     log.getQ (· = t) ≠ [] ↔ t ∈ log.map (fun e => e.1) := by
-  induction log with
-  | nil => simp
-  | cons hd tl ih => rcases eq_or_ne hd.1 t with h | h <;> simp [List.mem_map, ih, h, Ne.symm]
+  simp [getQ_eq_filter, List.filter_eq_nil_iff, List.mem_map]
 
 lemma wasQueried_eq_decide_mem_map_fst [DecidableEq ι]
     (log : QueryLog spec) (t : spec.Domain) :

@@ -117,6 +117,11 @@ writer result. `WriterT ω Option` loses the log on `none`; `OptionT (WriterT ω
 a log together with `none`. `VCVioTest/ModuleAPI/Counting.lean` checks both orders, repeated
 labels, unchanged answers, and the ordinary function monoid.
 
+For an arbitrary predicate on inputs, `OracleSpec.QueryLog.getQ_eq_filter` expresses
+the selected entries as a list filter. Use it explicitly for list membership and
+counting arguments. The ordinary simplifier keeps `getQ` on an unknown log and
+computes it on constructors and append.
+
 ## Runs with fixed answers
 
 `evalWithAnswerFn ans oa` answers every query with a fixed `ans : QueryImpl spec Id`, and
