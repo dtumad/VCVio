@@ -501,7 +501,7 @@ variable {target : Type u → Type*} [Monad target] [LawfulMonad target]
 
 /-- A computation lifted from the left summand routes to the left component of an `addLift`,
 leaving its simulation lifted into the target. -/
-lemma simulateQ_addLift_liftM_left [Monad source₁] [LawfulMonad source₁]
+lemma simulateQ_addLift_liftM_left [Monad source₁]
     [MonadLiftT source₁ target] [LawfulMonadLiftT source₁ target] [MonadLiftT source₂ target]
     (impl₁ : QueryImpl spec₁ source₁) (impl₂ : QueryImpl spec₂ source₂)
     {α : Type u} (x : OracleComp spec₁ α) :
@@ -512,7 +512,7 @@ lemma simulateQ_addLift_liftM_left [Monad source₁] [LawfulMonad source₁]
 
 /-- A computation lifted from the right summand routes to the right component of an `addLift`,
 leaving its simulation lifted into the target. -/
-lemma simulateQ_addLift_liftM_right [Monad source₂] [LawfulMonad source₂]
+lemma simulateQ_addLift_liftM_right [Monad source₂]
     [MonadLiftT source₁ target] [MonadLiftT source₂ target] [LawfulMonadLiftT source₂ target]
     (impl₁ : QueryImpl spec₁ source₁) (impl₂ : QueryImpl spec₂ source₂)
     {α : Type u} (x : OracleComp spec₂ α) :
