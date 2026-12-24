@@ -151,7 +151,7 @@ lemma proj_simulateQ_preInsert [Monad m] [LawfulMonad m] [LawfulMonad n]
 resulting simulation equals the lifted underlying simulation. Generic analogue of the
 `run_simulateQ_withTraceBefore_const_one` no-op identity. -/
 lemma simulateQ_preInsert_const_pure [Monad m]
-    [LawfulMonad m] [LawfulMonad n] [LawfulMonadLiftT m n]
+    [LawfulMonad n] [LawfulMonadLiftT m n]
     (so : QueryImpl spec m) (x : α) (oa : OracleComp spec β) :
     simulateQ (so.preInsert (fun _ => (pure x : n α))) oa = liftM (simulateQ so oa) := by
   have h : so.preInsert (fun _ => (pure x : n α)) = so.liftTarget n := by
@@ -270,7 +270,7 @@ lemma proj_simulateQ_postInsert [LawfulMonad m] [LawfulMonad n]
 resulting simulation equals the lifted underlying simulation. Generic analogue of the
 `run_simulateQ_withTrace_const_one` no-op identity. -/
 lemma simulateQ_postInsert_const_pure
-    [LawfulMonad m] [LawfulMonad n] [LawfulMonadLiftT m n]
+    [LawfulMonad n] [LawfulMonadLiftT m n]
     (so : QueryImpl spec m) (x : α) (oa : OracleComp spec β) :
     simulateQ (so.postInsert (fun _ _ => (pure x : n α))) oa = liftM (simulateQ so oa) := by
   have h : so.postInsert (fun _ _ => (pure x : n α)) = so.liftTarget n := by ext t : 1; simp
