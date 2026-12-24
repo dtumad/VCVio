@@ -65,8 +65,6 @@ open OracleSpec OracleComp ENNReal Function Finset
 open scoped OracleSpec.PrimitiveQuery
 open scoped PFunctor
 
-attribute [local implicit_reducible] PFunctor.Idx
-
 namespace OracleComp
 
 variable {ι : Type} {spec : OracleSpec ι} {α : Type}
@@ -142,6 +140,12 @@ original oracle computation. -/
     PFunctor.FreeM.output main <$> replayFirstPath main = main :=
   PFunctor.FreeM.map_output_withPath main
 
+/-- Looking up a query on an erased trace reads its indexed answer. -/
+private lemma getQueryValue?_trace [DecidableEq ι]
+    (trace : PFunctor.TraceList spec.toPFunctor) (i : ι) (n : Nat) :
+    QueryLog.getQueryValue? trace.toList i n = trace.getAt? i n :=
+  QueryLog.getQueryValue?_eq_getAt? (spec := spec) trace.toList i n
+
 /-- The selected entry of an occurrence completion's erased trace is exactly
 its focused answer. -/
 lemma getQueryValue?_completion_path_eq_answer [DecidableEq ι] {main : OracleComp spec α} {i : ι}
@@ -149,7 +153,7 @@ lemma getQueryValue?_completion_path_eq_answer [DecidableEq ι] {main : OracleCo
     (completion : occurrence.Completion) :
     QueryLog.getQueryValue? (PFunctor.FreeM.Path.trace main completion.path).toList i n =
       some completion.answer := by
-  rw [QueryLog.getQueryValue?_eq_getAt?]
+  rw [getQueryValue?_trace]
   exact occurrence.getAt?_trace_completion_path completion
 
 section quantitative
@@ -184,7 +188,7 @@ theorem CfReachable.toPathCfReachable [DecidableEq ι] {main : OracleComp spec �
     ← PFunctor.TraceList.getAt?_isSome_iff_lt_occurrences]
   have h := hreach (replayPathResult_mem_support_replayFirstRun main path
     (mem_support_replayFirstPath main path)) s (by simpa [replayPathResult] using hcf)
-  rw [QueryLog.getQueryValue?_eq_getAt?] at h
+  rw [getQueryValue?_trace] at h
   exact h
 
 /-! ## Intrinsic quantitative games -/
