@@ -116,4 +116,15 @@ example [OracleSpec.AnswerMeasure ((spec₁ + spec₂) + spec₃)] (t : spec₃.
 
 end NestedCoproductTransparency
 
+section Seed
+
+variable {ι : Type*} (spec : OracleSpec ι)
+
+example : (∅ : OracleSpec.QuerySeed spec) = (∅ : PFunctor.Supply spec.toPFunctor) := rfl
+
+example [DecidableEq ι] (s : OracleSpec.QuerySeed spec) (i : ι) :
+    s.pop i = PFunctor.Supply.pop (P := spec.toPFunctor) s i := rfl
+
+end Seed
+
 end VCVioTest.PFunctorFacade

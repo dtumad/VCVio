@@ -7,6 +7,7 @@ Authors: Devon Tuma, Quang Dao
 module
 public import Mathlib.Basic.Real.ENatENNReal
 public import Mathlib.Data.Set.Card
+public import PolyFun.PFunctor.Supply
 public import PolyFun.PFunctor.Trace
 public import VCVio.OracleComp.SimSemantics.SimulateQ
 
@@ -70,7 +71,7 @@ Each type also has projections and embeddings along a sum `spec₁ + spec₂` of
 
 `QueryCache` is a structure around its lookup function and carries its own partial order.
 `QueryLog`, `QueryCount` and `QuerySeed` are reducible definitions: they use the instances of
-`List`, of `ι → ℕ` (pointwise addition and order) and of dependent functions. The counting
+`List`, of `ι → ℕ` (pointwise addition and order) and of `PFunctor.Supply`. The counting
 writer `AddWriterT (QueryCount ι)` stores a count as `Multiplicative (QueryCount ι)`.
 -/
 
@@ -1047,13 +1048,11 @@ query with an empty list falls back to the underlying handler. `OracleComp.gener
 a seed of uniform answers, and the forking lemma `OracleComp.seededFork` reruns an adversary
 against a seed changed at the fork point. -/
 @[reducible] def QuerySeed (spec : OracleSpec.{u, v} ι) : Type (max u v) :=
-  (i : ι) → List (spec.Range i)
+  PFunctor.Supply spec.toPFunctor
 
 namespace QuerySeed
 
 variable {ι : Type u} {spec : OracleSpec.{u, v} ι}
-
-instance : EmptyCollection (QuerySeed spec) := ⟨fun _ => []⟩
 
 @[ext]
 protected lemma ext {seed₁ seed₂ : QuerySeed spec} (h : ∀ i, seed₁ i = seed₂ i) :
@@ -1087,18 +1086,18 @@ lemma functionUpdate_idem (seed : QuerySeed spec) (i : ι)
 
 /-- Replace the seed values at index `i`. -/
 def update (seed : QuerySeed spec) (i : ι) (xs : List (spec.Range i)) : QuerySeed spec :=
-  Function.update seed i xs
+  PFunctor.Supply.update (P := spec.toPFunctor) seed i xs
 
 @[simp]
 lemma update_self (seed : QuerySeed spec) (i : ι) (xs : List (spec.Range i)) :
     seed.update i xs i = xs := by
-  exact functionUpdate_self seed i xs
+  exact PFunctor.Supply.update_apply_self (P := spec.toPFunctor) seed i xs
 
 @[simp]
 lemma update_of_ne (seed : QuerySeed spec) (i : ι) (xs : List (spec.Range i))
     (j : ι) (hj : j ≠ i) :
     seed.update i xs j = seed j := by
-  exact functionUpdate_of_ne seed i xs j hj
+  exact PFunctor.Supply.update_apply_of_ne (P := spec.toPFunctor) seed i xs hj
 
 @[simp]
 lemma update_eq_self (seed : QuerySeed spec) (i : ι) : seed.update i (seed i) = seed :=
@@ -1203,7 +1202,7 @@ abbrev addValue (seed : QuerySeed spec) (i : ι) (u : spec.Range i) :
 
 /-- Take only the first `n` values of the seed at index `i`. -/
 def takeAtIndex (seed : QuerySeed spec) (i : ι) (n : ℕ) : QuerySeed spec :=
-  seed.update i ((seed i).take n)
+  PFunctor.Supply.takeAt (P := spec.toPFunctor) seed i n
 
 @[simp] lemma takeAtIndex_apply_self (seed : QuerySeed spec) (i : ι) (n : ℕ) :
     seed.takeAtIndex i n i = (seed i).take n := by
@@ -1228,28 +1227,34 @@ lemma takeAtIndex_addValues_drop (seed : QuerySeed spec) (i : ι) (n : ℕ) :
 
 /-- Pop one value from index `i`, returning the consumed value and updated seed when nonempty. -/
 def pop (seed : QuerySeed spec) (i : ι) : Option (spec.Range i × QuerySeed spec) :=
-  match seed i with
-  | [] => none
-  | u :: us => some (u, seed.update i us)
+  PFunctor.Supply.pop (P := spec.toPFunctor) seed i
+
+/-- View a supply step through the query seed update operation. -/
+lemma pop_eq (seed : QuerySeed spec) (i : ι) :
+    seed.pop i = match seed i with
+      | [] => none
+      | u :: us => some (u, seed.update i us) := by
+  unfold pop PFunctor.Supply.pop
+  cases seed i <;> rfl
 
 @[simp]
 lemma pop_eq_none_iff (seed : QuerySeed spec) (i : ι) :
     seed.pop i = none ↔ seed i = [] := by
-  unfold pop
+  rw [pop_eq]
   cases hsi : seed i <;> simp
 
 lemma pop_eq_some_of_cons (seed : QuerySeed spec) (i : ι)
     (u : spec.Range i) (us : List (spec.Range i))
     (h : seed i = u :: us) :
     seed.pop i = some (u, seed.update i us) := by
-  unfold pop
+  rw [pop_eq]
   simp [h]
 
 lemma cons_of_pop_eq_some (seed : QuerySeed spec) (i : ι)
     (u : spec.Range i) (rest : QuerySeed spec)
     (h : seed.pop i = some (u, rest)) :
     u :: rest i = seed i := by
-  unfold pop at h
+  rw [pop_eq] at h
   cases hsi : seed i with
   | nil => simp [hsi] at h
   | cons u0 us =>
@@ -1261,7 +1266,7 @@ lemma rest_eq_update_tail_of_pop_eq_some (seed : QuerySeed spec) (i : ι)
     (u : spec.Range i) (rest : QuerySeed spec)
     (h : seed.pop i = some (u, rest)) :
     rest = seed.update i ((seed i).tail) := by
-  unfold pop at h
+  rw [pop_eq] at h
   cases hsi : seed i with
   | nil => simp [hsi] at h
   | cons u0 us =>
@@ -1301,7 +1306,7 @@ lemma addValues_eq_iff (seed seed' : QuerySeed spec)
 @[simp]
 lemma pop_prependValues_singleton (s' : QuerySeed spec) (i : ι) (u : spec.Range i) :
     (s'.prependValues [u]).pop i = some (u, s') := by
-  simp only [pop, prependValues, update_self, List.singleton_append, update_idem, update_eq_self]
+  simp only [pop_eq, prependValues, update_self, List.singleton_append, update_idem, update_eq_self]
 
 lemma prependValues_singleton_injective (i : ι) :
     Function.Injective (fun (p : spec.Range i × QuerySeed spec) => p.2.prependValues [p.1]) := by

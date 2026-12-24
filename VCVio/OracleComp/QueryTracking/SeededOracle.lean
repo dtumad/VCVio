@@ -256,7 +256,7 @@ lemma run_bind_query_eq_pop {α : Type u}
       | some (u, seed') =>
           (simulateQ seededOracle (mx u)).run seed' := by
   cases hst : seed t <;>
-    simp [seededOracle.apply_eq, StateT.run_bind, QuerySeed.pop, hst]
+    simp [seededOracle.apply_eq, StateT.run_bind, QuerySeed.pop_eq, hst]
 
 /-- `run'` form of `run_bind_query_eq_pop`: querying `t` then continuing splits on `seed.pop t`,
 either falling back to a fresh `query t` or consuming the popped head. -/

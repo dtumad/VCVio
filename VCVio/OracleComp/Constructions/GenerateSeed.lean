@@ -87,11 +87,11 @@ private lemma exists_split_of_length_cons {seed : QuerySeed spec}
     ∃ (xs : List (spec.Range j)) (rest : QuerySeed spec), xs.length = qc j ∧
       (∀ i, (rest i).length = qc i * js.count i) ∧ rest.prependValues xs = seed := by
   have hlen_j : (seed j).length = qc j * (js.count j + 1) := by rw [h j, List.count_cons_self]
-  refine ⟨(seed j).take (qc j), Function.update seed j ((seed j).drop (qc j)), ?_, fun i => ?_, ?_⟩
+  refine ⟨(seed j).take (qc j), seed.update j ((seed j).drop (qc j)), ?_, fun i => ?_, ?_⟩
   · simp [List.length_take, hlen_j, Nat.mul_add]
   · rcases eq_or_ne i j with rfl | hi
-    · simp [Function.update_self, List.length_drop, hlen_j, Nat.mul_add]
-    · simp only [Function.update_of_ne hi, h i, List.count_cons_of_ne hi.symm]
+    · simp [QuerySeed.update_self, List.length_drop, hlen_j, Nat.mul_add]
+    · simp only [QuerySeed.update_of_ne _ _ _ _ hi, h i, List.count_cons_of_ne hi.symm]
   · exact QuerySeed.prependValues_take_drop seed j (qc j)
 
 variable [∀ t : spec.Domain, SampleableType (spec.Range t)]

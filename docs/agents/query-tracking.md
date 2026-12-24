@@ -2,6 +2,13 @@
 
 This guide explains the query-tracking stack in `VCVio/OracleComp/QueryTracking/`.
 
+## Pre-generated answers
+
+`OracleSpec.QuerySeed spec` is a `PFunctor.Supply spec.toPFunctor`. Both spellings use the
+same empty supply. Use `QuerySeed.update_self` and `QuerySeed.update_of_ne` at a query and
+`QuerySeed.pop_eq` to split on its answer list. The seeded oracle decides what to do when
+the list is empty. The supply itself only reports that no answer is available.
+
 ## Choose what the bound observes
 
 Use a function `c : spec.Domain → ω` everywhere. On a free program `p`, start with
