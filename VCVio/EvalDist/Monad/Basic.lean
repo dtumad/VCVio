@@ -14,12 +14,14 @@ public import ToMathlib.Data.ENNReal.Gauss
 # Support of computations with `bind`
 
 This file registers the monad laws `bind_pure`, `bind_assoc`, `map_pure` and `Functor.map_map`
-as `grind` rewrites. It also gives the support of a bind `mx >>= fun _ => my` whose continuation
+as `grind` rewrites. `support_bind_assoc` reassociates binds under `support` first.
+The file also gives the support of a bind `mx >>= fun _ => my` whose continuation
 ignores its input: the support of `my` when `mx` has a possible output, and empty otherwise.
 
 Support and finite support are `support` and `finSupport` from
 `VCVio/EvalDist/Defs/Support.lean`: the set of values a computation can return, given by
-`MonadAttach m`, and the same set as a `Finset`, given by `HasEvalFinset m`. The lemmas assume
+`MonadAttach m`, and the same set as a `Finset`, given by `HasEvalFinset m`.
+The constant-continuation lemmas assume
 `[LawfulMonad m] [MonadAttach m] [ExactMonadAttach m]`.
 -/
 
@@ -29,16 +31,17 @@ universe u v w
 
 variable {α β γ : Type u} {m : Type u → Type v}
 
-/- The monad/functor laws are confluent (terminating) rewrites. Tagging them for `grind` lets it
-normalize a computation's structure (`mx >>= pure = mx`, reassociation, `f <$> pure a = pure (f a)`)
-*before* it expands events and measures. This turns what would otherwise be a `grind` explosion on
-a structured-computation equality into a quick solve. `pure_bind` is not listed: core already ships
-it in the default set (`attribute [grind <=] pure_bind` in `Init.Control.Lawful`), and re-tagging
-it would add a redundant E-match entry. (The analogous `bind_pure_comp`/`map_eq_bind` laws are
-deliberately omitted: their function argument sits under a binder that `grind`'s pattern compiler
-cannot index; so do `pure_seq`/`seq_pure`, whose `Seq.seq` thunk argument makes even their LHS an
-invalid pattern. `Functor.map_map` is binder-free and joins the set.) -/
+/- E-matching can use a hypothesis to expose the inner bind. Lean already registers
+`pure_bind` in `Init.Control.Lawful`. -/
 attribute [grind =] bind_pure bind_assoc map_pure Functor.map_map
+
+/-- Right-associate a bind under a support observation before matching support rules.
+Otherwise both associations generate intermediate witnesses during a failed search. -/
+@[grind norm]
+lemma support_bind_assoc [Monad m] [LawfulMonad m] [MonadAttach m]
+    (mx : m α) (f : α → m β) (g : β → m γ) :
+    support (mx >>= f >>= g) = support (mx >>= fun x => f x >>= g) :=
+  congrArg support (bind_assoc mx f g)
 
 section support
 

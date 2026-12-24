@@ -865,13 +865,15 @@ fast instead of hanging, while letting the proof that genuinely needs a bridge o
 `fail_if_success grind` + `grind [<lemma>]` example, so both a bad tag (bare `grind` starts
 succeeding) and a new saturation (the timeout escapes `fail_if_success`) fail the build loudly.
 
-**Monad/functor laws normalise structure for `grind`.** `bind_pure`, `bind_assoc`, `map_pure`,
-and `Functor.map_map` are tagged `@[grind =]` (in `VCVio/EvalDist/Monad/Basic.lean`); `pure_bind`
-is already in the default set from core (`attribute [grind <=] pure_bind` in
-`Init.Control.Lawful`), so it is not re-tagged here. They are confluent rewrites, so `grind`
-collapses a computation's structure (`mx >>= pure = mx`, `pure a >>= f = f a`, …) *before*
-expanding events and measures, turning what would otherwise be a `grind` *explosion* on a
-`bind`/`pure`-shaped equality into a quick solve: over an abstract lawful monad,
+**Monad and functor laws in `grind`.** In `VCVio/EvalDist/Monad/Basic.lean`, the rule
+`[grind norm] support_bind_assoc` right-associates binds under `support` before E-matching.
+Otherwise a failed search can generate intermediate witnesses for both associations of
+each nested bind. The support example in `VCVioTest/GrindFailFast.lean` checks this case.
+
+`bind_assoc` itself uses `[grind =]`. For instance, if `h : q = p >>= k`, then `grind` can
+use `h` to reassociate `q >>= l`. Preprocessing the syntax alone misses this case.
+`bind_pure`, `map_pure` and `Functor.map_map` use `[grind =]`. Lean supplies `pure_bind`
+in `Init.Control.Lawful`. Over an abstract lawful monad,
 `𝒟[do let a ← mx; let b ← pure a; let c ← pure b; pure c] = 𝒟[mx]` and
 `Pr{let _ ← g <$> (f <$> mx)}[True] = Pr{let _ ← mx}[True]` close by bare `grind`, and the ten-deep
 redundant-`pure` tower of `VCVioTest/LongChainPrograms.lean` by `grind` given its definition.
