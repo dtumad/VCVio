@@ -274,7 +274,7 @@ lemma simulateQ_dite (p : Prop) [Decidable p]
 the result into `n`. -/
 @[simp]
 lemma simulateQ_liftTarget {m : Type u → Type v} {n : Type u → Type w}
-    [Monad m] [LawfulMonad m] [Monad n] [LawfulMonad n]
+    [Monad m] [Monad n]
     [MonadLiftT m n] [LawfulMonadLiftT m n]
     (impl : QueryImpl spec m) (comp : OracleComp spec α) :
     simulateQ (impl.liftTarget n) comp = liftM (simulateQ impl comp) :=
