@@ -39,6 +39,29 @@ open OracleComp ProbComp ENNReal
 
 namespace VCVioTest.GrindFailFast
 
+/-! ## Association before support search
+
+The two spellings describe the same program. Neither supplies a witness for an arbitrary
+result. Searching for one should stop within the ordinary heartbeat budget. -/
+
+section association
+
+variable {m : Type → Type} [Monad m] [LawfulMonad m] (p : m Nat) (k : Nat → m Nat)
+
+example : (p >>= k >>= k) = (p >>= fun x => k x >>= k) := by grind
+
+example (q : m Nat) (h : q = p >>= k) :
+    (q >>= k) = (p >>= fun x => k x >>= k) := by grind
+
+example [MonadAttach m] [ExactMonadAttach m] (a : Nat) :
+    a ∈ support (p >>= k >>= k >>= k >>= k) ↔
+      a ∈ support (p >>= fun x => k x >>= fun y => k y >>= fun z => k z >>= k) := by
+  fail_if_success
+    have _ : a ∈ support (p >>= k >>= k >>= k >>= k) := by grind
+  grind
+
+end association
+
 /-! ## Support characterizations under uniform answers
 
 Bare `grind` must fail (fast); the documented opt-in `grind [<lemma>]` must close the goal. -/
