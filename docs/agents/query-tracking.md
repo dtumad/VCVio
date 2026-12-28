@@ -275,6 +275,70 @@ client without private randomness.
 `OracleComp.IsPotentialStep.passthrough_add` carries a potential argument for a stateful handler
 to the handler that also forwards uniform draws.
 
+The polynomial `occupiedPolynomialFrom p c` gives the distribution of new reads.
+It counts `newQueryKeys c` on paths of the logged run. The path type is finite
+even for byte strings, and the starting cache and return type may be infinite.
+The first derivative at one is the unit-price expected new-key charge.
+From the empty cache, `prEvent_romImpl_collision_le_hasseDeriv_of_card` divides
+the second Hasse derivative at one by the lower bound on reply counts.
+For finite tables, `occupiedPolynomial_eq_countWith` gives the same polynomial
+by weighting final caches with their probabilities.
+
+Use `occupiedPolynomialFrom p c` to count the new cells populated by `p` from
+cache `c`. A return contributes one. A hit uses the stored reply, while a miss
+contributes a factor of `X` when all replies give the same continuation polynomial
+in the updated cache. A test on a private draw gives a weighted sum of the two branches
+by `occupiedPolynomialFrom_branch`.
+
+At a bind, use `coeff_occupiedPolynomialFrom_bind` for an arbitrary continuation.
+If the suffix has a common polynomial **from the cache it receives** at every
+reachable prefix result, use `occupiedPolynomialFrom_bind_of_constant` to multiply.
+Then `hasseDeriv_two_occupiedPolynomialFrom_bind_of_constant` adds the expected
+pairs within each phase and the product of their mean increments. In the
+[three-call example](../../VCVioTest/OccupiedPolynomial.lean) the first phase
+reads one cell and the second reads both. The cost polynomial is `X²`.
+A private coin choosing this program or no reads gives `(1 + X²) / 2` and
+a collision bound of one sixteenth for eight replies.
+
+### Computing the coefficients of a small program
+
+With executable samplers, `occupiedLawFrom p c` gives a sparse rational distribution
+even on an infinite key type. Use `occupiedMomentFrom` for its binomial moments
+and `occupiedTailRatFrom p c q` for the probability of **more than** `q` distinct
+new reads. The proofs identify these quantities with the Hasse derivatives at
+one and the sum of coefficients above the budget.
+
+For a finite key type, `occupiedCoeffsFrom p c` runs
+the lazy random oracle from cache `c` and enumerates its remaining uniform draws
+with `FinRatPMF.finRatImpl`. The list starts at degree zero and includes every
+degree through the size of the key type. Use `occupiedPolynomialFrom_eq_ofCoeffList`
+to recover the polynomial. For large programs, use the symbolic laws above.
+Enumerating the branches can take exponential time.
+
+In the [stopping example](../../VCVioTest/OccupiedPolynomial.lean), the reader
+skips the third key if the first two replies match. With eight possible replies,
+`occupiedCoeffsFrom stopAtMatch ∅` gives `[0, 0, 1 / 8, 7 / 8]`. The expected
+number of pairs falls from 3 to 11/4. The proof of the collision bound is one line.
+
+```lean
+  prEvent_romImpl_collision_le_of_occupiedMoment stopAtMatch 11 32 (by decide +kernel)
+```
+
+A separate check of the final caches gives collision probability 11/32 for both
+readers. Stopping makes the bound exact because the skipped read would occur
+only after a collision.
+
+### Exact collision probabilities
+
+For one common finite reply type, `prEvent_romImpl_collision_eq_stopped`
+uses the second Hasse derivative of `stoppedPolynomial`. The log scan includes
+the first colliding address, then ignores subsequent reads. The client itself
+can keep running. For the [reader that always queries three keys](../../VCVioTest/OccupiedPolynomial.lean),
+the ordinary pair count is 3 and the stopped expectation is 11/4. Dividing by
+eight gives the exact probability 11/32.
+Use `prEvent_romImpl_collision_eq_of_stoppedMoment` to check this with rational
+arithmetic, even for an infinite address type.
+
 ## Association-list cache representation
 
 `ListCache.lean` supplies `QueryImpl.ListCache.handler` for an executable association-list
