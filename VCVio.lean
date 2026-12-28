@@ -92,6 +92,7 @@ public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness
 public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Extraction
 public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Induction
 public import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Potential
+public import VCVio.CryptoFoundations.Fischlin.Score
 public import VCVio.CryptoFoundations.FujisakiOkamoto
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Composed
 public import VCVio.CryptoFoundations.FujisakiOkamoto.Defs
@@ -337,11 +338,13 @@ public import VCVio.CryptoFoundations.Rewinding.Eager
 public import VCVio.CryptoFoundations.Rewinding.Extraction
 public import VCVio.CryptoFoundations.Rewinding.Finder
 public import VCVio.CryptoFoundations.Rewinding.FinderBridge
+public import VCVio.CryptoFoundations.Rewinding.FinderObservation
 public import VCVio.CryptoFoundations.Rewinding.FixedTape
 public import VCVio.CryptoFoundations.Rewinding.Instances
 public import VCVio.CryptoFoundations.Rewinding.Laws
 public import VCVio.CryptoFoundations.Rewinding.QueriedPoints
 public import VCVio.CryptoFoundations.Rewinding.SamplingGame
+public import VCVio.CryptoFoundations.Rewinding.SelectedTree
 public import VCVio.CryptoFoundations.Rewinding.Subextractor
 public import VCVio.CryptoFoundations.Rewinding.SubextractorOracle
 public import VCVio.CryptoFoundations.Rewinding.TapeOracle
@@ -500,7 +503,9 @@ public import VCVio.OracleComp.Constructions.SampleableType.Basic
 public import VCVio.OracleComp.Constructions.SampleableType.GuessIndex
 public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.Constructions.SampleableType.SchwartzZippel
+public import VCVio.OracleComp.Constructions.SampleableType.Subset
 public import VCVio.OracleComp.Constructions.SampleableType.ZMod
+public import VCVio.OracleComp.Constructions.SpotCheck
 public import VCVio.OracleComp.Constructions.UniformFinMeasure
 public import VCVio.OracleComp.Constructions.UniformPreimage
 public import VCVio.OracleComp.Constructions.UniformSelectMeasure
@@ -532,6 +537,7 @@ public import VCVio.OracleComp.ProbComp.Basic
 public import VCVio.OracleComp.ProbComp.IndepProductEvents
 public import VCVio.OracleComp.ProbComp.IndepProductEvents.AdaptedUnion
 public import VCVio.OracleComp.ProbComp.SamplingLaws
+public import VCVio.OracleComp.ProbComp.ScorePolynomial
 public import VCVio.OracleComp.ProbCompLift
 public import VCVio.OracleComp.QueryTracking
 public import VCVio.OracleComp.QueryTracking.AdaptivePrefix
@@ -652,6 +658,8 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.MarkedReplies.Registra
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Observation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBatch
 public import VCVio.OracleComp.QueryTracking.RandomOracle.ObservationBind
+public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomial
+public import VCVio.OracleComp.QueryTracking.RandomOracle.OccupiedPolynomialCompute
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.Derivations
 public import VCVio.OracleComp.QueryTracking.RandomOracle.PairedValue.GraphCost
@@ -677,6 +685,7 @@ public import VCVio.OracleComp.QueryTracking.RandomOracle.Settled
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.OracleComp.QueryTracking.RandomOracle.SlotRenaming
 public import VCVio.OracleComp.QueryTracking.RandomOracle.StatefulTable
+public import VCVio.OracleComp.QueryTracking.RandomOracle.StoppedPairs
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TableProjection
 public import VCVio.OracleComp.QueryTracking.RandomOracle.TableSlice
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Tape

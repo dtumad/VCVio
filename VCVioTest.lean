@@ -77,6 +77,7 @@ public import VCVioTest.FiniteQuerySimulation
 public import VCVioTest.FirstSuccess
 public import VCVioTest.FischlinExpectedCost
 public import VCVioTest.FischlinExtraction
+public import VCVioTest.FischlinScore
 public import VCVioTest.ForkBounds
 public import VCVioTest.Forking.BlockChildren
 public import VCVioTest.Forking.BlockCoordinateWise
@@ -121,6 +122,7 @@ public import VCVioTest.HashChainAntichain
 public import VCVioTest.HashChainExtraction
 public import VCVioTest.HashChainStrongPayload
 public import VCVioTest.HashTreeGenericLemmas
+public import VCVioTest.HeadlineStatements
 public import VCVioTest.ITSR
 public import VCVioTest.IncomparableEncoding.Basic
 public import VCVioTest.IncomparableEncoding.Code
@@ -152,6 +154,7 @@ public import VCVioTest.ModuleAPI.Heap
 public import VCVioTest.ModuleAPI.QueryImpl
 public import VCVioTest.MonadProbability
 public import VCVioTest.ObservationBind
+public import VCVioTest.OccupiedPolynomial
 public import VCVioTest.OptionalAnswer
 public import VCVioTest.OracleComp.AdaptiveMeasure
 public import VCVioTest.OracleComp.BudgetedPotential
