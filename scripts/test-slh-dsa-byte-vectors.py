@@ -251,6 +251,47 @@ class DriverTableTests(unittest.TestCase):
         self.assertEqual(self.entries(source), [])
 
 
+class Pure128sTests(unittest.TestCase):
+    def setUp(self):
+        self.modes = {}
+        for op in ("sigGen", "sigVer"):
+            prefix = f"{checker.SOURCE_PREFIX}SLH-DSA-{op}-FIPS205/"
+            groups, results = [], []
+            for i in range(2):
+                cases = [{"tcId": j + 1 + i * 7, "context": "ab"} for j in range(7)]
+                groups.append({"tgId": i, "tests": cases, "signatureInterface": "external",
+                               "parameterSet": "SLH-DSA-SHAKE-128s", "preHash": "pure",
+                               "deterministic": i == 0})
+                results.append({"tgId": i, "tests": [
+                    {"tcId": case["tcId"], "testPassed": i == 1} for case in cases]})
+            self.modes[op] = checker.Mode({
+                prefix + "prompt.json": {"vsId": 3, "testGroups": groups},
+                prefix + "expectedResults.json": {"vsId": 3, "testGroups": results},
+            }, op)
+
+    def test_join_preserves_context_randomization_and_verdicts(self):
+        data = checker.pure_128s(self.modes)
+        self.assertTrue(data["sigGen"][0]["deterministic"])
+        self.assertFalse(data["sigGen"][-1]["deterministic"])
+        self.assertEqual(data["sigGen"][0]["context"], "ab")
+        self.assertFalse(data["sigVer"][0]["testPassed"])
+        self.assertTrue(data["sigVer"][-1]["testPassed"])
+
+    def test_wrong_interface_or_mode_cannot_fill_quota(self):
+        group = self.modes["sigGen"].groups[0]
+        for key, value in (("preHash", "preHash"), ("signatureInterface", "internal"),
+                           ("parameterSet", "SLH-DSA-SHAKE-128f")):
+            with self.subTest(key=key), mock.patch.dict(group, {key: value}):
+                with self.assertRaises(checker.FixtureError):
+                    checker.pure_128s(self.modes)
+
+    def test_one_sided_verdicts_fail(self):
+        for row in self.modes["sigVer"].results.values():
+            row["testPassed"] = True
+        with self.assertRaises(checker.FixtureError):
+            checker.pure_128s(self.modes)
+
+
 class DownloadTests(unittest.TestCase):
     URL = "https://example.invalid/prompt.json"
 

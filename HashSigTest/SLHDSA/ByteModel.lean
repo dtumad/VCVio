@@ -453,6 +453,52 @@ def main : IO Unit := do
     {counts.sum} ACVP records at SHAKE-128f/192f/256f and SHA2-128f/192f: key generation, \
     deterministic and hedged signing, accepting and rejecting verification)"
 
+/-- Check one external pure-mode signing case, including the context bytes. -/
+def checkPureSign (record : Lean.Json) : IO Unit := do
+  let set := FipsParameterSet.SLHDSA_SHAKE_128s
+  let id ← field ℕ "sigGen" record "tcId"
+  let label := s!"SHAKE-128s pure sigGen tcId {id}"
+  let sk ← match decodeApprovedSecretKey set (← hexField label record "sk") with
+    | .ok key => pure key
+    | .error _ => throw (IO.userError s!"{label}: invalid secret key")
+  let msg ← hexField label record "message"
+  let ctx ← hexField label record "context"
+  let rnd ← if ← field Bool label record "deterministic" then
+      pure (approvedRandomizerOfPkSeed set sk.pkSeed)
+    else do
+      let bytes ← hexField label record "additionalRandomness"
+      ensure s!"{label}: randomness width" (bytes.length == set.params.n)
+      pure ((approvedWireCodec set).y.equiv.symm (bytesOfList set.params.n bytes))
+  match External.signPureWithRandomizer vp128s (approvedPrimitives set) msg ctx sk rnd with
+  | .error _ => throw (IO.userError s!"{label}: signing failed")
+  | .ok sig =>
+    ensure label (encodeApprovedSignature set sig == (← hexField label record "signature"))
+    IO.println s!"{label} passed"
+
+/-- Compare all external pure-mode SHAKE-128s signatures and wire verdicts selected by
+the pinned corpus checker. The default suite reads only its small committed fixtures. -/
+def checkPure128s (path : String) : IO Unit := do
+  let set := FipsParameterSet.SLHDSA_SHAKE_128s
+  let root ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile path))
+  ensure "ACVP parameter set" ((← field String path root "parameterSet") == set.name)
+  let sign ← field (Array Lean.Json) path root "sigGen"
+  let verify ← field (Array Lean.Json) path root "sigVer"
+  ensure "pure signing records" (sign.size == 14)
+  ensure "pure verification records" (verify.size == 14)
+  letI : DecidableEq (approvedPrimitives set).Y := (approvedWireCodec set).y.equiv.decidableEq
+  for record in verify do
+    let id ← field ℕ path record "tcId"
+    let label := s!"SHAKE-128s pure sigVer tcId {id}"
+    let result := External.verifyPureWire vp128s (approvedPrimitives set) (approvedWireCodec set)
+      (← hexField label record "pk") (← hexField label record "message")
+      (← hexField label record "context") (← hexField label record "signature")
+    ensure label (result == (← field Bool label record "testPassed"))
+  sign.forM checkPureSign
+  IO.println "SHAKE-128s external pure mode passed 14 signing and 14 verification records."
+
 end SLHDSA.ByteModelTest
 
-def main : IO Unit := SLHDSA.ByteModelTest.main
+def main : List String → IO Unit
+  | [] => SLHDSA.ByteModelTest.main
+  | ["--pure-128s", path] => SLHDSA.ByteModelTest.checkPure128s path
+  | _ => throw (IO.userError "usage: slhdsa_byte_model_tests [--pure-128s FILE]")

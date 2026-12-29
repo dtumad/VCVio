@@ -1,7 +1,8 @@
 #!/usr/bin/env -S uv run --no-project --python 3.12 python
 """Check every byte-model fixture against a local copy of the pinned NIST ACVP corpus.
 
-Pass the corpus's gen-val/json-files directory as the only argument. The check uses no network.
+Pass the corpus's gen-val/json-files directory. The check uses no network. Optionally append
+--pure-128s EXE to run all external pure SHAKE-128s cases with slhdsa_byte_model_tests.
 
 Coverage. The fixture set is every `.json` file in `HashSigTest/SLHDSA/ByteModelVectors`. That
 directory holds only fixtures and `NOTICE.md`. Each fixture must have exactly one row in the NOTICE
@@ -41,7 +42,9 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 
 REPOSITORY = "https://github.com/usnistgov/ACVP-Server"
 COMMIT = "975de31eb83d87039ec88934fdc47d8c312b892d"
@@ -394,7 +397,33 @@ def check_driver(source: str, checked: dict[str, dict]) -> None:
                 f"driver entry {name}: case IDs")
 
 
-def check(source_dir: Path) -> None:
+def pure_128s(modes: dict[str, Mode]) -> dict:
+    """Keep the context, the original signing randomness and both verification verdicts."""
+    name = "SLH-DSA-SHAKE-128s"
+    data = {"parameterSet": name}
+    for operation in ("sigGen", "sigVer"):
+        mode = modes[operation]
+        rows = []
+        for gid, group in mode.groups.items():
+            if (group["parameterSet"] != name or group["signatureInterface"] != "external"
+                    or group.get("preHash") != "pure"):
+                continue
+            for test in group["tests"]:
+                _, _, row = mode.upstream(operation, {"tgId": gid, "tcId": test["tcId"]})
+                if operation == "sigGen":
+                    row["deterministic"] = group["deterministic"]
+                rows.append(row)
+        require(len(rows) == len({row["tcId"] for row in rows}) == 14,
+                f"{operation}: expected 14 distinct pure SHAKE-128s records")
+        data[operation] = rows
+    require(sum(row["deterministic"] for row in data["sigGen"]) == 7,
+            "expected seven deterministic and seven hedged signatures")
+    require({row["testPassed"] for row in data["sigVer"]} == {True, False},
+            "verification needs both accepting and rejecting cases")
+    return data
+
+
+def check(source_dir: Path, pure_exe: Path | None = None) -> None:
     repo = Path(__file__).resolve().parents[1]
     fixture_dir = repo / "HashSigTest/SLHDSA/ByteModelVectors"
     entries = {entry.name for entry in fixture_dir.iterdir()}
@@ -416,11 +445,17 @@ def check(source_dir: Path) -> None:
     print(f"{len(fixtures)} fixtures, {total} records: NOTICE table and driver table cover each "
           "fixture PASS")
 
+    if pure_exe is not None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pure-128s.json"
+            path.write_text(json.dumps(pure_128s(modes)), encoding="utf-8")
+            subprocess.run([str(pure_exe.resolve()), "--pure-128s", str(path)], check=True)
+
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: check-slh-dsa-byte-vectors.py CORPUS_JSON_DIRECTORY")
+    if len(sys.argv) != 2 and not (len(sys.argv) == 4 and sys.argv[2] == "--pure-128s"):
+        raise SystemExit("usage: check-slh-dsa-byte-vectors.py CORPUS_JSON_DIRECTORY [--pure-128s EXE]")
     try:
-        check(Path(sys.argv[1]))
+        check(Path(sys.argv[1]), Path(sys.argv[3]) if len(sys.argv) == 4 else None)
     except FixtureError as error:
         raise SystemExit(f"FAIL: {error}")
