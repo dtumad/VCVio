@@ -36,6 +36,8 @@ price before it is answered. No distribution on the answers is involved.
 * `PFunctor.FreeM.MeasuredProgram.runAdd_fst_eq_run` and
   `PFunctor.FreeM.MeasuredProgram.CostAtMost.runAdd_le`: the run of the answers with
   `QueryImpl.withAddCost` returns the run's result, and a budget bounds the charge it records.
+* `PFunctor.FreeM.MeasuredProgram.CostAtMost.sum_runLog_le`: a budget bounds the sum of prices
+  in the query log of every view.
 * `PFunctor.FreeM.MeasuredProgram.costAtMost_of_runAdd_le`: if the answers are the only possible
   responses, the recorded charge bounds every path.
 * `PFunctor.FreeM.MeasuredProgram.simulateQ_withAddCost_comp`: the instrumented run of a
@@ -92,9 +94,8 @@ theorem costAtMost_iff_worstCaseCostBound [AddCommMonoid ω] [Preorder ω] (budg
 needed. -/
 theorem runAdd_fst_eq_run [AddMonoid ω] (input : Input) :
     (simulateQ ((M.queryImpl (M.view input)).withAddCost M.cost)
-      (M.program (M.view input))).runAdd.1 = M.run input :=
-  congrArg Id.run (QueryImpl.fst_map_run_withCost (M.queryImpl (M.view input))
-    (fun op => Multiplicative.ofAdd (M.cost op)) (M.program (M.view input)))
+      (M.program (M.view input))).runAdd.1 = M.run input := by
+  rw [runAdd_withAddCost_eq_runLog, run_eq_evalWithAnswerFn]
 
 variable {M} in
 /-- A budget is a worst-case cost bound on the program of each view. -/
@@ -104,22 +105,36 @@ theorem CostAtMost.worstCaseCostBound [AddCommMonoid ω] [Preorder ω] {budget :
   (M.costAtMost_iff_worstCaseCostBound budget).mp h v
 
 variable {M} in
-/-- A budget bounds the charge that the instrumented run of any view's answers records. -/
-theorem CostAtMost.runAdd_le [AddCommMonoid ω] [Preorder ω] {budget : ω}
+/-- A budget bounds the charge that the instrumented run of any view's answers records.
+The log keeps execution order, so addition need not commute. -/
+theorem CostAtMost.runAdd_le [AddMonoid ω] [LE ω] {budget : ω}
     (h : M.CostAtMost budget) (v : M.View) :
-    (simulateQ ((M.queryImpl v).withAddCost M.cost) (M.program v)).runAdd.2 ≤ budget :=
-  worstCaseCostBound_runAdd_withAddCost_le (h.worstCaseCostBound v) (M.queryImpl v)
+    (simulateQ ((M.queryImpl v).withAddCost M.cost) (M.program v)).runAdd.2 ≤ budget := by
+  rw [AddWriterT.runAdd, QueryImpl.run_simulateQ_withAddCost_id]
+  exact h v (Path.ofHandler (M.answer v) (M.program v))
+
+variable {M} in
+/-- A measured budget bounds the sum of prices of the logged operations, including repeats.
+The bound only charges requests made after the view has been chosen. -/
+theorem CostAtMost.sum_runLog_le [AddMonoid ω] [LE ω] {budget : ω}
+    (h : M.CostAtMost budget) (v : M.View) :
+    ((runLog (M.queryImpl v) (M.program v)).map fun e => M.cost e.1).sum ≤ budget := by
+  simpa only [runAdd_withAddCost_eq_runLog] using h.runAdd_le v
 
 /-- If the answers are the only responses, the charge that the instrumented run records on every
 view bounds every path. -/
-theorem costAtMost_of_runAdd_le [AddCommMonoid ω] [Preorder ω] (budget : ω)
+theorem costAtMost_of_runAdd_le [AddMonoid ω] [LE ω] (budget : ω)
     (hanswer : ∀ v op (u : M.spec v op), u = M.answer v op)
     (hcost : ∀ v, (simulateQ ((M.queryImpl v).withAddCost M.cost) (M.program v)).runAdd.2 ≤
       budget) :
-    M.CostAtMost budget :=
-  (M.costAtMost_iff_worstCaseCostBound budget).mpr fun v ↦
-    (worstCaseCostBound_iff_of_forall_eq_answer (M.queryImpl v) (hanswer v) (M.program v)
-      M.cost budget).mpr (hcost v)
+    M.CostAtMost budget := by
+  intro v
+  have : ∀ op, Subsingleton (M.spec v op) :=
+    fun op => ⟨fun a b => (hanswer v op a).trans (hanswer v op b).symm⟩
+  apply (Path.forall_charge_le_iff_ofHandler (c := M.cost) (M.answer v) (M.program v)).mpr
+  have hv := hcost v
+  rw [AddWriterT.runAdd, QueryImpl.run_simulateQ_withAddCost_id] at hv
+  exact hv
 
 /-- The instrumented run of a composite runs the instrumented inner program, then the
 instrumented outer program on the view of its actual result. Both price lists are kept. -/

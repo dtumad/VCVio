@@ -118,6 +118,13 @@ example {Input Result ω : Type} [AddMonoid ω] (program : MeasuredProgram Input
       (program.program (program.view input))).runAdd.1 = program.run input :=
   program.runAdd_fst_eq_run input
 
+-- An all-path budget bounds both recordings. No commutativity or order laws are needed.
+example {Input Result ω : Type} [AddMonoid ω] [LE ω] (M : MeasuredProgram Input Result ω)
+    {b : ω} (h : M.CostAtMost b) (v : M.View) :
+    (simulateQ ((M.queryImpl v).withAddCost M.cost) (M.program v)).runAdd.2 ≤ b ∧
+      ((runLog (M.queryImpl v) (M.program v)).map fun e => M.cost e.1).sum ≤ b :=
+  ⟨h.runAdd_le v, h.sum_runLog_le v⟩
+
 /-- Empty result carriers need no chosen witness when the input is empty too. -/
 example : ((BudgetedProgram.ofFun (ω := Nat) (id : Empty → Empty)).comp
     (BudgetedProgram.ofFun (ω := Nat) (id : Empty → Empty))).budget = 0 := rfl
@@ -136,7 +143,7 @@ abbrev unitSignature : OracleSpec Unit := fun _ => Unit
   cost _ := weight
 
 /-- The one instruction has its declared weight in any cost preorder. -/
-theorem weightedInstruction_costAtMost {ω : Type} [AddCommMonoid ω] [Preorder ω] (weight : ω) :
+theorem weightedInstruction_costAtMost {ω : Type} [AddMonoid ω] [Preorder ω] (weight : ω) :
     (weightedInstruction weight).CostAtMost weight :=
   MeasuredProgram.costAtMost_of_runAdd_le _ _
     (fun _ _ result => Subsingleton.elim (α := Unit) result ())
