@@ -9,7 +9,7 @@ module
 import Examples.OneTimePad.Basic
 import Examples.ElGamal.Basic
 import VCVio.Schemes.HashAndMac
-import VCVio.Schemes.Schnorr.Signature
+public import VCVio.Schemes.Schnorr.Signature
 import VCVio.CryptoFoundations.MerkleTree.Inductive.Extractability
 import VCVio.CryptoFoundations.Fischlin.KnowledgeSoundness.Induction
 import VCVio.Quantum.Oracle.Compressed.Equivalence
@@ -155,6 +155,8 @@ end Quantum
 
 /-! ## One adaptive forger at both ends of the reduction -/
 
+public section
+
 namespace Schnorr.RunningExample
 
 open OracleSpec OracleComp DiffieHellman
@@ -177,7 +179,9 @@ def forger : SignatureAlg.UnforgeableAdversary (signature F G g M) where
 
 theorem budget (pk : G) :
     FiatShamir.signHashQueryBound M ((forger g m₀ m r₀ r z f).main pk) 1 2 := by
-  simp [FiatShamir.signHashQueryBound, forger]
+  simp only [FiatShamir.signHashQueryBound, forger, isQueryBoundP_query_bind_iff,
+    Bool.false_eq_true, not_false_eq_true, not_true_eq_false, ↓reduceIte, true_and,
+    true_or, false_or, Nat.zero_lt_succ]
   constructor <;> intro c <;> split <;> simp [isQueryBoundP_map_iff]
 
 variable [DecidableEq M]
