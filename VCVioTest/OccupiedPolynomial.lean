@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 
+public import VCVio.OracleComp.QueryTracking.AdaptivePrefix
 public import VCVio.OracleComp.QueryTracking.RandomOracle.StoppedPairs
 import VCVio.OracleComp.Constructions.SampleableType.Measure
 
@@ -197,5 +198,25 @@ example : Pr{let z ← (simulateQ table.romImpl allThree).run ∅}[CacheHasColli
     (11 : ℝ≥0∞) / 32 := by
   rw [prEvent_romImpl_collision_eq_of_stoppedMoment allThree (11 / 32) (by decide +kernel)]
   norm_num [NNRat.cast_div, ENNReal.coe_div]
+
+/-! ## A cache-sensitive prefix bound -/
+
+/-- Two calls, either to the same key or to two distinct keys. -/
+def twoReads (i : Bool) : OracleComp cells Unit := do
+  let _ ← PFunctor.FreeM.lift (P := cells.toPFunctor) false
+  let _ ← PFunctor.FreeM.lift (P := cells.toPFunctor) i
+  pure ()
+
+-- Only the second miss has a previous answer to collide with.
+example : adaptivePrefixCost (fun _ => 0) 0 (twoReads false) 2 0 ∅ = 0 := by
+  simp [twoReads, adaptivePrefixCost, PFunctor.FreeM.wpFold_bind,
+    PFunctor.FreeM.wpFold_lift, adaptivePrefixStep]
+
+example : adaptivePrefixCost (fun _ => 0) 0 (twoReads true) 2 0 ∅ = 1 := by
+  let : Fintype (Fin 8) := Fintype.ofFinite _
+  simp [twoReads, adaptivePrefixCost, PFunctor.FreeM.wpFold_bind,
+    PFunctor.FreeM.wpFold_lift, adaptivePrefixStep, Finset.sup_const Finset.univ_nonempty]
+
+example : adaptivePrefixPotential (fun _ => 0) 0 2 0 = 1 := by decide +kernel
 
 end OccupiedPolynomialTest
