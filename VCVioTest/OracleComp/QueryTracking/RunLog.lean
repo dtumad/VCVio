@@ -5,6 +5,7 @@ Authors: Devon Tuma
 -/
 
 module
+import VCVio.OracleComp.Coinductive.DynSystem
 public import VCVio.OracleComp.QueryTracking.RunLog
 import VCVio.OracleComp.QueryTracking.ConsistentRun
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
@@ -55,6 +56,38 @@ namespace VCVioTest.RunLog
   fun e => if e.1 = true then some () else none
 
 /-! ## Logs -/
+
+-- The handler visits the same position twice. Total and predicate bounds both count it twice.
+example :
+    let h := OracleHandler.ofFn (spec := Bool →ₒ Bool) fun _ => true
+    stepsToHalt h twoQueries = 2 ∧
+      (transcript h twoQueries).countQ (· = true) = 2 ∧
+      transcript h twoQueries = runLog allTrue twoQueries := by
+  refine ⟨rfl, rfl, ?_⟩
+  rw [runLog_eq_trace]
+  rfl
+
+-- The first answer changes the second position on the same program.
+example :
+    let h := OracleHandler.ofFn (spec := Bool →ₒ Bool) fun _ => false
+    stepsToHalt h twoQueries = 2 ∧
+      (transcript h twoQueries).countQ (· = true) = 1 ∧
+      transcript h twoQueries = [⟨true, false⟩, ⟨false, false⟩] :=
+  ⟨rfl, rfl, rfl⟩
+
+-- Flip each query and return the first bit of the reply. The first projected bit
+-- determines the next query, while the runtime path retains both bits of each reply.
+example :
+    let hs : (Bool →ₒ Bool) ⊂ₒ (Bool →ₒ (Bool × Bool)) := {
+      monadLift q := ⟨!q.input, q.cont ∘ Prod.fst⟩
+      onQuery := Bool.not
+      onResponse _ := Prod.fst }
+    let H := OracleHandler.ofFn (spec := Bool →ₒ (Bool × Bool)) fun t => (t, !t)
+    runAlong hs H twoQueries = ⟨(false, true), (true, false), ⟨⟩⟩ ∧
+      PFunctor.FreeM.outputAlong hs.toLens twoQueries (runAlong hs H twoQueries) = true := by
+  refine ⟨rfl, ?_⟩
+  rw [outputAlong_runAlong]
+  rfl
 
 -- The log records each query with its answer, oldest first.
 example : runLog allTrue twoQueries = [⟨true, true⟩, ⟨true, true⟩] := by

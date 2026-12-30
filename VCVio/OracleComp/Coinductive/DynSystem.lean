@@ -10,7 +10,8 @@ public import VCVio.OracleComp.Constructions.SampleableType.Measure
 public import VCVio.OracleComp.SimSemantics.SimulateQ
 public import VCVio.OracleComp.Coercions.SubSpec.Basic
 public import VCVio.OracleComp.Coercions.SubSpec.Measure
-public import VCVio.OracleComp.QueryTracking.LoggingOracle.Core
+public import VCVio.OracleComp.QueryTracking.RunLog
+import VCVio.OracleComp.MapLens
 public import PolyFun.PFunctor.Dynamical.Behavior
 public import PolyFun.PFunctor.Dynamical.Run
 public import PolyFun.PFunctor.Free.Path
@@ -118,12 +119,7 @@ def toFn (h : OracleHandler spec) (t : spec.Domain) : spec.Range t :=
 
 instance instDFunLike : DFunLike (OracleHandler spec) spec.Domain (fun t => spec.Range t) where
   coe := toFn
-  coe_injective _ _ heq := by
-    apply PFunctor.Lens.ext _ _ (fun a => Subsingleton.elim _ _)
-    intro a
-    refine funext fun u => ?_
-    rw [Subsingleton.elim u PUnit.unit]
-    exact congrFun heq a
+  coe_injective _ _ heq := congrArg (ofFn (spec := spec)) heq
 
 @[simp] theorem coe_ofFn (f : (t : spec.Domain) → spec.Range t) : ⇑(ofFn f) = f := rfl
 
@@ -131,7 +127,7 @@ instance instDFunLike : DFunLike (OracleHandler spec) spec.Domain (fun t => spec
     ofFn f t = f t := rfl
 
 /-- A handler as a deterministic `QueryImpl spec Id`: its answer function. -/
-def toQueryImpl (h : OracleHandler spec) : QueryImpl spec Id := ⟨⇑h⟩
+def toQueryImpl (h : OracleHandler spec) : QueryImpl spec Id := QueryImpl.ofFn h
 
 @[simp] theorem toQueryImpl_apply (h : OracleHandler spec) (t : spec.Domain) :
     h.toQueryImpl t = h t := rfl
@@ -181,7 +177,7 @@ def runAgainst (h : OracleHandler spec) (A : OracleStrategy S spec) : PFunctor.C
 /-- One step of the closed-loop run: ask `A.expose s`, answer with `h`, advance. Definitionally
 equal to `(runAgainst h A).step s`. -/
 def advanceOnce (h : OracleHandler spec) (A : OracleStrategy S spec) (s : S) : S :=
-  A.update s (h (A.expose s))
+  (runAgainst h A).step s
 
 @[simp] theorem runAgainst_step (h : OracleHandler spec) (A : OracleStrategy S spec) (s : S) :
     (runAgainst h A).step s = advanceOnce h A s := rfl
@@ -189,7 +185,7 @@ def advanceOnce (h : OracleHandler spec) (A : OracleStrategy S spec) (s : S) : S
 /-- The strategy's state after `n` handler-answered steps from `s`. Definitionally the closed
 system's `Closed.iterate`. -/
 def stateAfter (h : OracleHandler spec) (A : OracleStrategy S spec) (s : S) (n : ℕ) : S :=
-  (advanceOnce h A)^[n] s
+  (runAgainst h A).iterate s n
 
 theorem stateAfter_eq_iterate (h : OracleHandler spec) (A : OracleStrategy S spec) (s : S)
     (n : ℕ) : stateAfter h A s n = (runAgainst h A).iterate s n := rfl
@@ -199,7 +195,7 @@ theorem stateAfter_eq_iterate (h : OracleHandler spec) (A : OracleStrategy S spe
 
 theorem stateAfter_succ (h : OracleHandler spec) (A : OracleStrategy S spec) (s : S) (n : ℕ) :
     stateAfter h A s (n + 1) = stateAfter h A (advanceOnce h A s) n :=
-  Function.iterate_succ_apply (advanceOnce h A) n s
+  PFunctor.Closed.iterate_succ _ _ _
 
 /-- The query asked at step `n` of the run. -/
 def queryStream (h : OracleHandler spec) (A : OracleStrategy S spec) (s : S) (n : ℕ) :
@@ -326,7 +322,8 @@ noncomputable def transcriptDist (H : ProbHandler spec) (A : OracleStrategy S sp
 
 @[simp] theorem kleisliStep_ofHandler (h : OracleHandler spec) (A : OracleStrategy S spec)
     (s : S) : kleisliStep (ProbHandler.ofHandler h) A s = pure (advanceOnce h A s) := by
-  simp [kleisliStep, ProbHandler.ofHandler_apply, advanceOnce]
+  rw [kleisliStep, ProbHandler.ofHandler_apply, map_pure]
+  rfl
 
 @[simp] theorem kleisliIterate_ofHandler (h : OracleHandler spec) (A : OracleStrategy S spec)
     (n : ℕ) (s : S) :
@@ -342,7 +339,8 @@ noncomputable def transcriptDist (H : ProbHandler spec) (A : OracleStrategy S sp
   | zero => rfl
   | succ n ih =>
       rw [kleisliTranscript, ProbHandler.ofHandler_apply]
-      simp only [pure_bind, ih, transcript_succ, advanceOnce, stateAfter_succ]
+      simp only [pure_bind, ih, transcript_succ, stateAfter_succ]
+      rfl
 
 /-- Against a deterministic handler read as a `ProbHandler`, the transcript distribution is the
 point mass on the deterministic transcript: the randomized transcript and the deterministic
@@ -392,10 +390,7 @@ theorem stepsToHalt_queryBind (h : OracleHandler spec) (t : spec.Domain)
 
 theorem evalWithAnswerFn_queryBind (f : QueryImpl spec Id) (t : spec.Domain)
     (k : spec.Range t → OracleComp spec α) :
-    evalWithAnswerFn f (queryBind t k) = evalWithAnswerFn f (k (f t)) := by
-  change simulateQ f (queryBind t k) = simulateQ f (k (f t))
-  rw [show queryBind t k = liftM (spec.query t) >>= k from rfl, simulateQ_query_bind]
-  rfl
+    evalWithAnswerFn f (queryBind t k) = evalWithAnswerFn f (k (f t)) := rfl
 
 /-- **Headline correspondence.** Answering a program's head query with a deterministic handler `h`,
 iterated for exactly `stepsToHalt` steps, lands at `pure` of the simulated value: the coalgebraic
@@ -426,14 +421,6 @@ def evalSystem (h : OracleHandler spec) (α : Type v) :
 theorem iterate_evalSystem_eq_simulate (h : OracleHandler spec) (oa : OracleComp spec α) :
     (evalSystem h α).iterate oa (stepsToHalt h oa) =
       pure (evalWithAnswerFn (QueryImpl.ofFn h) oa) :=
-  iterate_advance_eq_simulate h oa
-
-/-- Wrapper view: the deterministic run of a program against a handler. -/
-def runProgram (h : OracleHandler spec) (oa : OracleComp spec α) : OracleComp spec α :=
-  (evalSystem h α).iterate oa (stepsToHalt h oa)
-
-theorem runProgram_eq (h : OracleHandler spec) (oa : OracleComp spec α) :
-    runProgram h oa = pure (evalWithAnswerFn (QueryImpl.ofFn h) oa) :=
   iterate_advance_eq_simulate h oa
 
 /-- Cofree corollary: the behaviour trajectory of the program-system, walked `stepsToHalt` steps,
@@ -487,12 +474,12 @@ theorem simulateQ_eq_advanceK_bind (H : ProbHandler spec) (oa : OracleComp spec 
 
 end Probabilistic
 
-/-! ## Subsumption: the program transcript *is* the logging-oracle output
+/-! ## Transcripts of terminating programs
 
-The transcript of a program is the log of the logging oracle: running a program against a
-deterministic handler wrapped in `QueryImpl.withLogging` produces exactly
-`(simulated value, transcript)`. The transcript is a `QueryLog`, and VCVio's `QueryLog` lemmas
-apply to it. -/
+A deterministic handler selects the typed path `PFunctor.FreeM.Path.ofHandler h oa`.
+Its trace records each query with its answer, in order. The path length counts steps
+until the program returns. The same trace is the log of `QueryImpl.withLogging`
+(`run_simulateQ_ofFn_withLogging`). -/
 
 variable {α : Type v}
 
@@ -522,6 +509,22 @@ a program that makes at most `n` queries has a transcript of length at most `n`.
   | queryBind t k ih =>
       simp only [transcript_queryBind, List.length_cons, stepsToHalt_queryBind, ih]
 
+/-- The direct transcript traversal records the trace of the selected path. -/
+theorem transcript_eq_trace (h : OracleHandler spec) (oa : OracleComp spec α) :
+    transcript h oa =
+      (PFunctor.FreeM.Path.trace oa (PFunctor.FreeM.Path.ofHandler h oa)).toList := by
+  induction oa with
+  | pure x => rfl
+  | queryBind t k ih =>
+    rw [transcript_queryBind, ih]
+    rfl
+
+/-- The direct step counter computes the length of the selected path. -/
+theorem stepsToHalt_eq_length (h : OracleHandler spec) (oa : OracleComp spec α) :
+    stepsToHalt h oa = PFunctor.FreeM.Path.length oa (PFunctor.FreeM.Path.ofHandler h oa) := by
+  rw [← transcript_length, transcript_eq_trace]
+  exact (PFunctor.FreeM.Path.length_eq_length_trace _ _).symm
+
 theorem transcript_countQ_pure (h : OracleHandler spec) (p : ι → Prop) [DecidablePred p]
     (x : α) : (transcript h (pure x : OracleComp spec α)).countQ p = 0 := rfl
 
@@ -530,48 +533,8 @@ theorem transcript_countQ_queryBind (h : OracleHandler spec) (p : ι → Prop) [
     (t : spec.Domain) (k : spec.Range t → OracleComp spec α) :
     (transcript h (queryBind t k)).countQ p =
       (if p t then 1 else 0) + (transcript h (k (h t))).countQ p := by
-  simp only [transcript_queryBind, QueryLog.countQ, QueryLog.getQ_cons]
-  by_cases hpt : p t <;> simp [hpt, Nat.add_comm]
-
-/-! ### Typed transcripts via `PFunctor.FreeM.Path`
-
-`OracleComp spec` *is* `PFunctor.FreeM spec.toPFunctor`, and a `PFunctor.FreeM.Path` is a typed
-root-to-leaf branch choice, that is, a sequence of typed oracle answers. A deterministic handler
-picks the canonical such path (`handlerPath`): its leaf is the simulated value
-(`output_handlerPath`) and its erasure is the flat `QueryLog` transcript (`logOfPath_handlerPath`).
-The flat transcript is therefore the answer-erasure of the program's typed interaction path. -/
-
-/-- The typed root-to-leaf path through a program induced by a deterministic handler: at each query
-node, choose the handler's answer. This is the program's *typed* transcript. -/
-def handlerPath (h : OracleHandler spec) : (oa : OracleComp spec α) → PFunctor.FreeM.Path oa
-  | .pure _ => ⟨⟩
-  | .liftBind a rest => ⟨h a, handlerPath h (rest (h a))⟩
-
-/-- The leaf selected by the handler's typed path is exactly the simulated value. -/
-theorem output_handlerPath (h : OracleHandler spec) (oa : OracleComp spec α) :
-    PFunctor.FreeM.output oa (handlerPath h oa) = evalWithAnswerFn (QueryImpl.ofFn h) oa := by
-  induction oa with
-  | pure x => rfl
-  | queryBind t k ih =>
-      have h1 : PFunctor.FreeM.output (queryBind t k) (handlerPath h (queryBind t k))
-          = PFunctor.FreeM.output (k (h t)) (handlerPath h (k (h t))) := rfl
-      rw [h1, ih, evalWithAnswerFn_queryBind, QueryImpl.ofFn_apply]
-
-/-- Erase a typed path to a flat `QueryLog`: pair each tree node's query with the answer the path
-selected there. -/
-def logOfPath : (oa : OracleComp spec α) → PFunctor.FreeM.Path oa → QueryLog spec
-  | .pure _, _ => []
-  | .liftBind a rest, ⟨b, path⟩ => ⟨a, b⟩ :: logOfPath (rest b) path
-
-/-- The flat transcript is the answer-erasure of the handler's typed path. -/
-theorem logOfPath_handlerPath (h : OracleHandler spec) (oa : OracleComp spec α) :
-    logOfPath oa (handlerPath h oa) = transcript h oa := by
-  induction oa with
-  | pure x => rfl
-  | queryBind t k ih =>
-      have h1 : logOfPath (queryBind t k) (handlerPath h (queryBind t k))
-          = ⟨t, h t⟩ :: logOfPath (k (h t)) (handlerPath h (k (h t))) := rfl
-      rw [h1, ih, transcript_queryBind]
+  rw [transcript_eq_trace, countQ_trace, transcript_eq_trace, countQ_trace]
+  rfl
 
 /-! ### Running along a reduction lens
 
@@ -588,7 +551,7 @@ variable {τ : Type u} {superSpec : OracleSpec.{u, v} τ}
 ask the super-handler, translate the answer back. -/
 def _root_.OracleHandler.pullback (hs : spec ⊂ₒ superSpec) (H : OracleHandler superSpec) :
     OracleHandler spec :=
-  OracleHandler.ofFn fun a => (SubSpec.toLens hs).toFunB a (H ((SubSpec.toLens hs).toFunA a))
+  H ∘ₗ hs.toLens
 
 /-- The runtime path through a `spec`-program executed along the reduction lens, answered by a
 super-spec handler `H`. -/
@@ -598,41 +561,28 @@ def runAlong (hs : spec ⊂ₒ superSpec) (H : OracleHandler superSpec) :
   | .liftBind a rest => ⟨H ((SubSpec.toLens hs).toFunA a),
       runAlong hs H (rest (OracleHandler.pullback hs H a))⟩
 
-/-- Running a program along the reduction lens with a super-spec handler computes the same value as
-running it directly with the pulled-back handler (`output_handlerPath`'s lens-relative form). -/
+/-- Running along the reduction lens with a super-spec handler computes the same value as
+running directly with the pulled-back handler. -/
 theorem outputAlong_runAlong (hs : spec ⊂ₒ superSpec) (H : OracleHandler superSpec)
     (oa : OracleComp spec α) :
     PFunctor.FreeM.outputAlong (SubSpec.toLens hs) oa (runAlong hs H oa) =
       evalWithAnswerFn (QueryImpl.ofFn (OracleHandler.pullback hs H)) oa := by
   induction oa with
   | pure x => rfl
-  | queryBind t k ih =>
-      have h1 : PFunctor.FreeM.outputAlong (SubSpec.toLens hs) (queryBind t k)
-            (runAlong hs H (queryBind t k))
-          = PFunctor.FreeM.outputAlong (SubSpec.toLens hs) (k (OracleHandler.pullback hs H t))
-              (runAlong hs H (k (OracleHandler.pullback hs H t))) := rfl
-      rw [h1, ih, evalWithAnswerFn_queryBind, QueryImpl.ofFn_apply]
+  | queryBind t k ih => exact ih (OracleHandler.pullback hs H t)
 
 end Reduction
 
 section QueryBound
 
-variable {spec : OracleSpec.{u, u} ι} {α : Type u}
-
 /-- A total query bound bounds the number of handler-answered steps: if `oa` makes at most `n`
 queries, the run halts within `n` steps. The operational `IsTotalQueryBound` made denotational. -/
 theorem stepsToHalt_le_of_isTotalQueryBound (h : OracleHandler spec) :
     ∀ {oa : OracleComp spec α} {n : ℕ}, IsTotalQueryBound oa n → stepsToHalt h oa ≤ n := by
-  simp only [isTotalQueryBound_def]
-  intro oa
-  induction oa with
-  | pure x => intro n _; exact Nat.zero_le n
-  | queryBind t k ih =>
-      intro n hb
-      obtain ⟨hpos, hrest⟩ := hb
-      have hle := ih (h t) (hrest (h t))
-      simp only [] at hpos hle
-      rw [stepsToHalt_queryBind]; omega
+  intro oa n hb
+  rw [stepsToHalt_eq_length, PFunctor.FreeM.Path.length_eq_charge_one]
+  simpa only [zero_add] using PFunctor.FreeM.Path.charge_le_of_isChargeBound
+    ((isTotalQueryBound_iff_isChargeBound oa n).mp hb) (PFunctor.FreeM.Path.ofHandler h oa)
 
 /-- **Denotational query bound.** A total query bound on a program bounds the length of every
 handler-answered transcript: if `oa` makes at most `n` queries, `(transcript h oa).length ≤ n`. -/
@@ -647,42 +597,19 @@ theorem transcript_countQ_le_of_isQueryBoundP (h : OracleHandler spec) (p : ι �
     [DecidablePred p] :
     ∀ {oa : OracleComp spec α} {n : ℕ}, IsQueryBoundP oa p n →
       (transcript h oa).countQ p ≤ n := by
-  intro oa
-  induction oa with
-  | pure x => intro n _; exact Nat.zero_le n
-  | queryBind t k ih =>
-      intro n hb
-      obtain ⟨hp, hrest⟩ := (isQueryBoundP_query_bind_iff (spec := spec) p t k n).mp hb
-      have hle := ih (h t) (hrest (h t))
-      rw [transcript_countQ_queryBind]
-      by_cases hpt : p t
-      · have hn : 0 < n := hp.resolve_left (not_not_intro hpt)
-        simp only [hpt, ite_true] at hle ⊢
-        omega
-      · simp only [hpt, ite_false] at hle ⊢
-        omega
+  intro oa n hb
+  rw [transcript_eq_trace, countQ_trace]
+  simpa only [zero_add] using PFunctor.FreeM.Path.charge_le_of_isChargeBound
+    ((isQueryBoundP_iff_isChargeBound p oa n).mp hb) (PFunctor.FreeM.Path.ofHandler h oa)
 
 /-- **Per-index query bound.** If `oa` respects a per-index budget `qb`, then for every oracle index
 `t` the transcript contains at most `qb t` queries to `t`. -/
 theorem transcript_countQ_le_of_isPerIndexQueryBound (h : OracleHandler spec) [DecidableEq ι]
     (t : ι) :
     ∀ {oa : OracleComp spec α} {qb : ι → ℕ}, IsPerIndexQueryBound oa qb →
-      (transcript h oa).countQ (· = t) ≤ qb t := by
-  simp only [isPerIndexQueryBound_def]
-  intro oa
-  induction oa with
-  | pure x => intro qb _; exact Nat.zero_le (qb t)
-  | queryBind t' k ih =>
-      intro qb hb
-      obtain ⟨hpos, hrest⟩ := hb
-      have hle := ih (h t') (hrest (h t'))
-      simp only [] at hpos hle
-      rw [transcript_countQ_queryBind]
-      rcases eq_or_ne t' t with rfl | htt
-      · rw [Function.update_self] at hle
-        split_ifs <;> omega
-      · rw [Function.update_of_ne htt.symm] at hle
-        simp only [ite_eq_right htt]; omega
+      (transcript h oa).countQ (· = t) ≤ qb t :=
+  fun {oa qb} hb => transcript_countQ_le_of_isQueryBoundP h _ <|
+    (isPerIndexQueryBound_iff_forall_isQueryBoundP oa qb).mp hb t
 
 end QueryBound
 
@@ -696,14 +623,8 @@ transcript is the log that the logging oracle records. -/
 theorem run_simulateQ_ofFn_withLogging (h : OracleHandler spec) (oa : OracleComp spec α) :
     (simulateQ ((QueryImpl.ofFn h).withLogging) oa).run =
       (evalWithAnswerFn (QueryImpl.ofFn h) oa, transcript h oa) := by
-  induction oa with
-  | pure x => rfl
-  | queryBind t k ih =>
-      rw [transcript_queryBind, evalWithAnswerFn_queryBind, QueryImpl.ofFn_apply,
-        show queryBind t k = liftM (spec.query t) >>= k from rfl, simulateQ_query_bind]
-      simp only [QueryImpl.withLogging_apply, QueryImpl.ofFn_apply, OracleQuery.input_query,
-        WriterT.run_bind', monadLift_self, ih]
-      rfl
+  rw [run_simulateQ_withLogging_eq_runLog, runLog_eq_trace, transcript_eq_trace]
+  rfl
 
 end Subsumption
 
