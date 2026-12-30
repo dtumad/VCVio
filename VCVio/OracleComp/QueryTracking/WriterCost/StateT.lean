@@ -8,6 +8,7 @@ module
 
 public import VCVio.OracleComp.QueryTracking.WriterCost
 public import VCVio.OracleComp.SimSemantics.StateT.StateProjection
+import VCVio.OracleComp.QueryTracking.WriterCost.Fusion
 import PolyFun.PFunctor.Handler.Meter
 
 /-!
@@ -65,21 +66,10 @@ theorem run_withAddCost_eq_extendState
       (simulateQ
         (impl.extendState (fun input _before _reply _after counter => counter + weight input))
         body).run (initial, start) := by
-  -- Move the writer through the handler, then use PolyFun's counter on product state.
-  let forward := (QueryImpl.id' spec).toHandler
-  have step : PFunctor.Handler.mapTarget (fun x => simulateQ' impl x) forward =
-      impl.toHandler := by
-    ext q
-    simp [forward, QueryImpl.toHandler]
-  have mapped := PFunctor.Handler.mapHom_liftM_withChargeW (simulateQ' impl) forward weight body
-  rw [step] at mapped
-  have meter := PFunctor.Handler.Stateful.run_extend_eq_withChargeW
-    impl.toHandler weight body initial start
-  rw [← mapped] at meter
-  rw [QueryImpl.withAddCost_eq_withChargeW]
-  simp only [AddWriterT.runAdd, simulateQ_map, StateT.run_map, Functor.map_map,
-    Prod.map, id_eq]
-  exact meter.symm
+  rw [QueryImpl.simulateQ_withAddCost_runAdd_fusion, QueryImpl.withAddCost_eq_withChargeW,
+    AddWriterT.runAdd, StateT.run_map, Functor.map_map]
+  exact (PFunctor.Handler.Stateful.run_extend_eq_withChargeW
+    impl.toHandler weight body initial start).symm
 
 end OracleComp
 
@@ -96,21 +86,18 @@ theorem resource_le_runAdd {ι ι' σ α : Type} {spec : OracleSpec ι} {target 
     (oa : OracleComp spec α) (s : σ) (z : (α × Nat) × σ)
     (hz : z ∈ support (((simulateQ (impl.withAddCost cost) oa).runAdd).run s)) :
     resource z.2 ≤ resource s + z.1.2 := by
-  induction oa using OracleComp.inductionOn generalizing s z with
-  | pure a =>
-    simp only [simulateQ_pure, AddWriterT.runAdd_pure, StateT.run_pure, mem_support_pure_iff] at hz
-    subst z
-    simp
-  | query_bind t next ih =>
-    have charge : ((impl.withAddCost cost) t).runAdd = (fun u => (u, cost t)) <$> impl t := by
-      simp [withAddCost, withCost_apply, AddWriterT.runAdd, WriterT.run_bind, Functor.map_map]
-    rw [simulateQ_bind, simulateQ_spec_query, AddWriterT.runAdd_bind, charge,
-      bind_map_left, StateT.run_bind, mem_support_bind_iff] at hz
-    obtain ⟨u, hu, rest⟩ := hz
-    rw [StateT.run_map, support_map] at rest
-    obtain ⟨v, hv, rfl⟩ := rest
-    apply (ih u.1 u.2 v hv).trans
-    have h := add_le_add_left (step t s u hu) (v.1.2 : ℕ∞)
-    simpa [Nat.cast_add, add_comm, add_left_comm, add_assoc] using h
+  let tally := impl.extendState (fun t _ _ _ total => total + cost t)
+  have meter := run_withAddCost_eq_extendState cost oa impl s 0
+  rw [simulateQ_withAddCost_runAdd_fusion] at meter
+  have result : (z.1.1, z.2, z.1.2) ∈ support ((simulateQ tally oa).run (s, 0)) := by
+    unfold tally
+    rw [← meter, support_map]
+    exact ⟨z, hz, by simp⟩
+  refine simulateQ_run_preserves_inv_of_query tally (fun y => resource y.1 ≤ resource s + y.2)
+    ?_ oa (s, 0) (by simp) _ result
+  intro t y within u hu
+  obtain ⟨reply, count⟩ := (mem_support_extendState_run_iff _ _ _ _ _).mp hu
+  rw [count, Nat.cast_add, ← add_assoc]
+  exact (step t _ _ reply).trans (add_le_add_left within _)
 
 end QueryImpl
