@@ -31,6 +31,8 @@ the logged queries give the same run.
 * `OracleComp.run_simulateQ_withLogging_eq_runLog`: the logged run with fixed answers is the run
   paired with `runLog`.
 * `OracleComp.runLog_eq_trace`: this log is the trace of the path selected by the answers.
+* `OracleComp.countQ_trace`: counting entries satisfying a predicate agrees with charging one
+  for each matching query on the path.
 * `OracleComp.runLog_bind`, `OracleComp.runLog_query`: the log of a sequence concatenates the
   logs, and a query logs itself. `OracleComp.runLog_withQueryLog`: logging a program does not
   change its queries.
@@ -52,7 +54,7 @@ public section
 
 open OracleSpec
 
-universe u
+universe u v w
 
 namespace OracleComp
 
@@ -101,6 +103,23 @@ theorem runLog_eq_trace (ans : QueryImpl spec Id) (oa : OracleComp spec α) :
   | query_bind t k ih =>
     rw [runLog_query_bind, ih]
     rfl
+
+open PFunctor.FreeM in
+/-- Counting the matching entries of a path's log gives its indicator charge. A repeated
+query contributes once for each occurrence. -/
+theorem countQ_trace {ι : Type u} {spec : OracleSpec.{u, v} ι} {α : Type w}
+    (oa : OracleComp spec α) (path : Path oa) (p : ι → Prop) [DecidablePred p] :
+    QueryLog.countQ (spec := spec) (Path.trace oa path).toList p =
+      Path.charge (fun a => if p a then 1 else 0) oa path := by
+  rw [Path.charge_eq_traceList_charge]
+  suffices ∀ l : QueryLog spec, l.countQ p = (l.map fun e => if p e.1 then 1 else 0).sum from
+    this _
+  intro l
+  induction l with
+  | nil => rfl
+  | cons e l ih =>
+    rw [QueryLog.countQ_cons, List.map_cons, List.sum_cons, ih]
+    split <;> simp [Nat.add_comm]
 
 @[simp] theorem runLog_map (ans : QueryImpl spec Id) (g : α → β) (oa : OracleComp spec α) :
     runLog ans (g <$> oa) = runLog ans oa := by

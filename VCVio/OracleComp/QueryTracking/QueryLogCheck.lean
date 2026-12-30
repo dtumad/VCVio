@@ -36,6 +36,10 @@ total table of `H` (`QueryLog.agreesWith_ofFn_some`). Removing duplicate entries
 
 ## Main statements
 
+* `OracleSpec.QueryLog.consistent_iff_exists_answer`: with nonempty answer types, exactly the
+  consistent logs agree with some total function. With decidable equality on answers this
+  amounts to `recheck` accepting for some function (`consistent_iff_exists_recheck`).
+
 * `OracleSpec.QueryLog.evalWithAnswerFn_recheck`: against a fixed function `H`, `recheck log`
   accepts exactly when every logged answer is the value of `H` at its query.
 * `OracleSpec.QueryLog.agreesWith_ofFn_some`: `agreesWith` against the total table of `H` is
@@ -89,6 +93,25 @@ theorem consistent_iff {X : Type u} {Y : Type v} {log : QueryLog (X →ₒ Y)} :
   refine forall₂_congr fun ⟨x, y⟩ _ ↦ forall₂_congr fun ⟨x', y'⟩ _ ↦ imp_congr_right ?_
   rintro (rfl : x = x')
   simp
+
+/-- A consistent log agrees with one total function. Nonempty answer types provide
+values for queries absent from the log. -/
+theorem consistent_iff_exists_answer [∀ t, Nonempty (spec.Range t)] (log : QueryLog spec) :
+    log.Consistent ↔ ∃ f : (t : spec.Domain) → spec.Range t, ∀ e ∈ log, e.2 = f e.1 := by
+  constructor
+  · intro h
+    let f (t : ι) : spec.Range t :=
+      Classical.epsilon fun u => (⟨t, u⟩ : Sigma spec.Range) ∈ log
+    refine ⟨f, ?_⟩
+    rintro ⟨t, u⟩ hu
+    have present : ∃ v : spec.Range t, (⟨t, v⟩ : Sigma spec.Range) ∈ log := ⟨u, hu⟩
+    have picked : (⟨t, f t⟩ : Sigma spec.Range) ∈ log := Classical.epsilon_spec present
+    exact eq_of_heq (Sigma.mk.inj (h _ hu _ picked rfl)).2
+  · rintro ⟨f, h⟩ ⟨t, u⟩ hu ⟨s, v⟩ hv (e : t = s)
+    subst s
+    have h₁ : u = f t := h _ hu
+    have h₂ : v = f t := h _ hv
+    rw [h₁, h₂]
 
 end Consistent
 
@@ -170,6 +193,14 @@ theorem evalWithAnswerFn_recheck_dedup [DecidableEq ι] (H : (t : spec.Domain) �
     evalWithAnswerFn (QueryImpl.ofFn H) (recheck log.dedup) =
       evalWithAnswerFn (QueryImpl.ofFn H) (recheck log) := by
   rw [← agreesWith_ofFn_some, ← agreesWith_ofFn_some, agreesWith_dedup]
+
+/-- A query log passes a recheck with some fixed answers exactly when it is consistent. -/
+theorem consistent_iff_exists_recheck [∀ t, Nonempty (spec.Range t)] (log : QueryLog spec) :
+    log.Consistent ↔ ∃ f : (t : spec.Domain) → spec.Range t,
+      evalWithAnswerFn (QueryImpl.ofFn f) log.recheck = true := by
+  simp only [consistent_iff_exists_answer, evalWithAnswerFn_recheck, List.all_eq_true,
+    decide_eq_true_eq]
+  exact exists_congr fun _ => forall_congr' fun _ => forall_congr' fun _ => eq_comm
 
 end recheck
 

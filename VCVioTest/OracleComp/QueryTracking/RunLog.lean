@@ -6,7 +6,7 @@ Authors: Devon Tuma
 
 module
 public import VCVio.OracleComp.QueryTracking.RunLog
-import VCVio.OracleComp.QueryTracking.DeterminedCost
+import VCVio.OracleComp.QueryTracking.ConsistentRun
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.EvalDist.ProbabilityBounds
 
@@ -305,5 +305,73 @@ example : Prod.fst <$> (simulateQ (Bool →ₒ Bool).romImpl hashTrue).run cache
 example : Prod.fst <$> (simulateQ (Bool →ₒ Bool).romImpl hashFalse).run cacheT ≠
     Prod.fst <$> (simulateQ (Bool →ₒ Bool).romImpl hashFalse).run cacheF := by
   simp [hashFalse, cacheT, cacheF]
+
+/-! ## When fixed answers cover the whole tree -/
+
+open PFunctor.FreeM
+
+-- The second request may be repeated because its response is unique.
+private def bits : OracleSpec Bool
+  | true => Bool
+  | false => Unit
+
+private def bitAndTwoTicks : OracleComp bits Bool :=
+  PFunctor.FreeM.liftBind true fun b =>
+    PFunctor.FreeM.liftBind false fun _ =>
+      PFunctor.FreeM.liftBind false fun _ => .pure b
+
+example (c : Bool → ℕ) (B : ℕ) :
+    WorstCaseCostBound bitAndTwoTicks c B ↔ ∀ a : QueryImpl bits Id,
+      (simulateQ (a.withAddCost c) bitAndTwoTicks).runAdd.2 ≤ B := by
+  let : ∀ t, Nonempty (bits.Range t) := by
+    intro t
+    cases t
+    · exact ⟨()⟩
+    · exact ⟨false⟩
+  apply worstCaseCostBound_iff_forall_runAdd_le_of_consistent
+  intro r
+  apply consistent_trace_of_charge_le_one
+  rintro (_ | _) h
+  · exact (h (inferInstanceAs (Subsingleton Unit))).elim
+  · rcases r with ⟨b, u, v, ⟨⟩⟩
+    exact le_rfl
+
+-- A third query is possible only after conflicting answers to the same first query.
+private def extraIfChanged : OracleComp (Bool →ₒ Bool) Bool := do
+  let b ← liftM ((Bool →ₒ Bool).query true)
+  let c ← liftM ((Bool →ₒ Bool).query true)
+  if b = c then pure b else liftM ((Bool →ₒ Bool).query false)
+
+example : (∀ a : QueryImpl (Bool →ₒ Bool) Id,
+      (simulateQ (a.withAddCost fun _ => (1 : ℕ)) extraIfChanged).runAdd.2 = 2) ∧
+    ¬ WorstCaseCostBound extraIfChanged (fun _ => (1 : ℕ)) 2 := by
+  constructor
+  · intro a
+    rw [runAdd_withAddCost_eq_runLog]
+    simp [extraIfChanged]
+  · intro h
+    exact (by decide : ¬ 3 ≤ 2) (h ⟨true, false, true, ⟨⟩⟩)
+
+example : ¬ ∃ a : QueryImpl (Bool →ₒ Bool) Id,
+    Path.ofHandler (fun t => (a t).run) extraIfChanged = ⟨true, false, true, ⟨⟩⟩ := by
+  intro ex
+  have h := (exists_ofHandler_eq_iff_consistent extraIfChanged ⟨true, false, true, ⟨⟩⟩).mp ex
+  have eq := h ⟨true, true⟩ (by exact List.mem_cons_self) ⟨true, false⟩
+    (by exact List.mem_cons_of_mem _ List.mem_cons_self) rfl
+  exact (by decide : true ≠ false) (eq_of_heq (Sigma.mk.inj eq).2)
+
+-- The same conflicting trace fails rechecking with every fixed table.
+example : ¬ ∃ f : Bool → Bool, evalWithAnswerFn (QueryImpl.ofFn f)
+    (QueryLog.recheck (spec := Bool →ₒ Bool) [⟨true, true⟩, ⟨true, false⟩]) = true := by
+  rw [← QueryLog.consistent_iff_exists_recheck]
+  simp [QueryLog.consistent_iff]
+
+-- A completed run may omit an unanswerable query. The empty log is consistent, but a
+-- total handler would have to supply a value of Empty.
+example : QueryLog.Consistent (spec := Unit →ₒ Empty)
+      (Path.trace (pure () : OracleComp (Unit →ₒ Empty) Unit) ⟨⟩).toList ∧
+    ¬ Nonempty (QueryImpl (Unit →ₒ Empty) Id) :=
+  ⟨fun _ h => (List.not_mem_nil h).elim, fun ⟨a⟩ => (a ()).run.elim⟩
+
 
 end VCVioTest.RunLog

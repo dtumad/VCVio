@@ -540,6 +540,7 @@ public import VCVio.OracleComp.QueryTracking.Birthday
 public import VCVio.OracleComp.QueryTracking.CachingLoggingOracle
 public import VCVio.OracleComp.QueryTracking.CachingOracle
 public import VCVio.OracleComp.QueryTracking.Collision
+public import VCVio.OracleComp.QueryTracking.ConsistentRun
 public import VCVio.OracleComp.QueryTracking.CostModel
 public import VCVio.OracleComp.QueryTracking.CostModel.Simulation
 public import VCVio.OracleComp.QueryTracking.CountingOracle.AdaptiveMoment

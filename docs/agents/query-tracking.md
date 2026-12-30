@@ -153,6 +153,15 @@ same log, and `length_filterMap_runLog_le` bounds the logged queries that a pred
 query bound counts. `tableQueryLog` in `RandomOracle/FreshQuery.lean` is `runLog` against a
 complete answer table.
 
+[`ConsistentRun.lean`](../../VCVio/OracleComp/QueryTracking/ConsistentRun.lean) gives the
+converse. If every query type has an answer, a completed path comes from a fixed handler
+exactly when repeated queries have consistent answers. `countQ_trace` identifies the number
+of matching entries with a PolyFun charge. If each query with more than one possible answer
+costs at most one under its own indicator charge, every path is consistent. Then
+`worstCaseCostBound_iff_forall_runAdd_le_of_consistent` reduces a bound on every path to
+a bound on all deterministic writer runs. A third query after two different replies to the
+same request illustrates why the hypothesis matters. Every fixed function skips that branch.
+
 A program whose queries all satisfy `P` does not read a cache outside `P`: from two caches that
 agree on `P`, `QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatisfy` returns the
 same results, and so does
