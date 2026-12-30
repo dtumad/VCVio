@@ -561,6 +561,24 @@ For singleton-response interfaces, `costAtMost_of_runAdd_le` derives
 the all-path budget from that one run. `simulateQ_withAddCost_comp` splits the instrumented run of
 a composite into the inner run and the outer run.
 
+`OracleComp.runFold ans step init oa` updates one state after each reply. The state can
+depend on the query and the reply. For any lawful base monad, `runFold_eq_withLogging`
+gives the same result as collecting the log and then folding it in order. This covers
+handlers that sample their replies. The final state can be lost on failure. The log
+requires the index and replies in the same universe. With fixed answers,
+`runFold_eq_runLog` uses the ordinary deterministic log.
+
+If each update adds the query price on the right of a readout of the state,
+`runFold_eq_withAddCost` gives the writer charge with the initial offset.
+The query index may live in a separate universe for this result and the counters.
+
+When a query increments one counter, `OracleComp.runCounts ans slot kind oa` groups
+requests by `kind` and uses `slot` to choose a distinct vector entry for each group.
+`runCounts_eq_withAddCost` identifies the counts with writing `QueryCount.single (kind t)`
+on each query `t`. For a small index with decidable equality and `kind := id`, this is
+the usual `ans.withCounting`. The caller chooses the size of the vector. These equations
+give no running time or allocation bound.
+
 These are weighted bounds in the declared order, not complete-execution or expected-cost
 composition. Signed weights can cancel earlier charges and a reversed order changes an upper
 bound into a lower bound. Idempotent or saturating addition may collapse repeated positive

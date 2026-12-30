@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.OracleComp.QueryTracking.MeasuredProgram
+import VCVio.OracleComp.QueryTracking.RunFold
 
 /-!
 # Measured program composition
@@ -18,6 +19,9 @@ example shows that a cheap deterministic handler does not establish a worst-case
 preorders, signed refunds and reversed orders exercise the generic weighted scope, and empty
 carriers require no chosen witness. The last examples check that a budget is a
 `WorstCaseCostBound` on every view and that it covers views no input reaches.
+
+The log fold tests use different universes for queries, answers and effects. They check
+reply order, initial state, grouping and what happens on branching and failure.
 -/
 
 public section
@@ -248,8 +252,75 @@ example : ¬ unreachedView.CostAtMost 0 := by
   rw [charge] at recorded
   exact Nat.not_succ_le_self 0 recorded
 
+-- With one slot per query this is the existing counting handler.
+example {ι α : Type} {n : ℕ} [DecidableEq ι] {spec : OracleSpec ι}
+    {m : Type → Type} [Monad m] [LawfulMonad m]
+    (answer : QueryImpl spec m) (slot : ι ↪ Fin n) (body : OracleComp spec α) :
+    runCounts answer slot id body = (simulateQ answer.withCounting body).runAdd :=
+  runCounts_eq_withAddCost answer slot id body
+
+universe u
+
+-- The fold leaves the effectful computation unchanged when we forget the accumulator.
+example {ι α σ : Type u} {spec : OracleSpec.{u, u} ι}
+    {m : Type u → Type _} [Monad m] [LawfulMonad m]
+    (answer : QueryImpl spec m)
+    (step : σ → (t : spec.Domain) → spec.Range t → σ) (init : σ) (body : OracleComp spec α) :
+    (fun x : α × σ => x.1) <$> runFold answer step init body = simulateQ answer body := by
+  rw [runFold_eq_withLogging answer step init body, Functor.map_map]
+  exact QueryImpl.fst_map_run_withLogging (spec := spec) answer body
+
+-- Large query indices can still have small answers and a small set of kinds.
+example {ι : Type 1} {α : Type} {n : ℕ} {spec : OracleSpec.{1, 0} ι}
+    {m : Type → Type 2} [Monad m] [LawfulMonad m]
+    (answer : QueryImpl spec m) (kind : ι → Fin n) (body : OracleComp spec α) :
+    runCounts answer (Function.Embedding.refl (Fin n)) kind body =
+      (simulateQ (answer.withAddCost fun i => QueryCount.single (kind i)) body).runAdd :=
+  runCounts_eq_withAddCost answer _ kind body
+
+-- Counters group distinct queries, and the slot order can differ from the key order.
+private def twoSlots : Bool ↪ Fin 4 where
+  toFun b := if b then 0 else 3
+  inj' := by intro a b; cases a <;> cases b <;> decide
+
+private def twoRequests : OracleComp (Bool →ₒ Bool) Bool := do
+  let b ← (Bool →ₒ Bool).query false
+  (Bool →ₒ Bool).query b
+
+private def testFold : IO Unit := do
+  let branchCounts := fun answer : QueryImpl choiceSpec Id =>
+    (runCounts answer (Function.Embedding.refl (Fin 3)) (fun _ => 1) choiceProgram).2
+  let short := branchCounts shortBranch
+  let long := branchCounts longBranch
+  unless short 1 == 1 && long 1 == 2 && long 0 == 0 && long 2 == 0 do
+    throw (IO.userError "Vector counters lost or misclassified a repeated request")
+  let answer : QueryImpl (Bool →ₒ Bool) Id := QueryImpl.ofFn Bool.not
+  -- Append each reply to an initial binary one. Reversing the two bits gives five.
+  let result := runFold answer (fun (n : Nat) _ y => n * 2 + y.toNat) 1 twoRequests
+  unless result.run == (false, 6) do
+    throw (IO.userError "The fold changed the result, reply order or initial state")
+  let answers : QueryImpl (Bool →ₒ Bool) List := ⟨fun b => [!b, b]⟩
+  let counts := runCounts answers twoSlots id twoRequests
+  unless (counts.map fun (y, c) => (y, c false, c true)) ==
+      [(false, 1, 1), (true, 1, 1), (true, 2, 0), (false, 2, 0)] do
+    throw (IO.userError "The four branches lost their counts or their order")
+  let partialAnswer : QueryImpl (Bool →ₒ Bool) Option :=
+    ⟨fun b => if b then none else some true⟩
+  unless (runCounts partialAnswer twoSlots id twoRequests).isNone do
+    throw (IO.userError "A failed second request returned counters")
+  let grouped : OracleComp (Fin 3 →ₒ Unit) Unit := do
+    let _ ← (Fin 3 →ₒ Unit).query 2
+    let _ ← (Fin 3 →ₒ Unit).query 1
+    (Fin 3 →ₒ Unit).query 0
+  let unit : QueryImpl (Fin 3 →ₒ Unit) Id := QueryImpl.ofFn fun _ => ()
+  let (_, c) := runCounts unit twoSlots (· == 2) grouped
+  unless c true == 1 && c false == 2 do
+    throw (IO.userError "Grouping distinct requests lost a count")
+
+
 /-- Run the composed programs and observe both charges and response-dependent instruction counts. -/
 def run : IO Unit := do
+  testFold
   for input in [0, 3, 19] do
     let result := observations input
     unless result == ((input + 1) + (input + 1), 1, 1) do
