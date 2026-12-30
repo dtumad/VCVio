@@ -273,13 +273,18 @@ def run : IO Unit := do
     throw (IO.userError "Measured instruction counts lost the response-dependent branch")
   let branchCounts := fun answer : QueryImpl choiceSpec Id =>
     (runCounts answer (Function.Embedding.refl (Fin 3)) (fun _ => 1) choiceProgram).2
-  unless branchCounts shortBranch 1 == 1 && branchCounts longBranch 1 == 2 &&
-      branchCounts longBranch 0 == 0 && branchCounts longBranch 2 == 0 do
+  let short := branchCounts shortBranch
+  let long := branchCounts longBranch
+  unless short 1 == 1 && long 1 == 2 && long 0 == 0 && long 2 == 0 do
     throw (IO.userError "Vector counters lost or misclassified a repeated request")
-  let replies := fun answer : QueryImpl choiceSpec Id =>
-    (runFold answer (fun (n : Nat) _ y => n * 2 + y.toNat) 1 choiceProgram).2
-  unless replies shortBranch == 2 && replies longBranch == 7 do
-    throw (IO.userError "Folding the replies lost the branch or initial state")
+  let answer : QueryImpl (Bool →ₒ Bool) Id := QueryImpl.ofFn Bool.not
+  let askTwice : OracleComp (Bool →ₒ Bool) Bool := do
+    let b ← (Bool →ₒ Bool).query false
+    (Bool →ₒ Bool).query b
+  -- Append the replies true and false as bits to an initial one. Reversing them gives five.
+  let result := runFold answer (fun (n : Nat) _ y => n * 2 + y.toNat) 1 askTwice
+  unless result == (false, 6) do
+    throw (IO.userError "Folding the replies lost the result, reply order or initial state")
   IO.println "Measured composition preserves intermediate results and both instruction profiles."
 
 end VCVioTest.OracleComp.MeasuredProgram
