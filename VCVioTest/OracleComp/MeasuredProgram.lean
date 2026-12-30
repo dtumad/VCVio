@@ -7,6 +7,7 @@ Authors: Alexander Hicks
 module
 
 public import VCVio.OracleComp.QueryTracking.MeasuredProgram
+import VCVio.OracleComp.QueryTracking.RunFold
 
 /-!
 # Measured program composition
@@ -270,6 +271,15 @@ def run : IO Unit := do
     (simulateQ (answer.withAddCost (fun _ => (1 : Nat))) choiceProgram).runAdd.2
   unless choiceCost shortBranch == 1 && choiceCost longBranch == 2 do
     throw (IO.userError "Measured instruction counts lost the response-dependent branch")
+  let branchCounts := fun answer : QueryImpl choiceSpec Id =>
+    (runCounts answer (Function.Embedding.refl (Fin 3)) (fun _ => 1) choiceProgram).2
+  unless branchCounts shortBranch 1 == 1 && branchCounts longBranch 1 == 2 &&
+      branchCounts longBranch 0 == 0 && branchCounts longBranch 2 == 0 do
+    throw (IO.userError "Vector counters lost or misclassified a repeated request")
+  let replies := fun answer : QueryImpl choiceSpec Id =>
+    (runFold answer (fun (n : Nat) _ y => n * 2 + y.toNat) 1 choiceProgram).2
+  unless replies shortBranch == 2 && replies longBranch == 7 do
+    throw (IO.userError "Folding the replies lost the branch or initial state")
   IO.println "Measured composition preserves intermediate results and both instruction profiles."
 
 end VCVioTest.OracleComp.MeasuredProgram
