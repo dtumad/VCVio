@@ -59,7 +59,8 @@ Each type also has projections and embeddings along a sum `spec₁ + spec₂` of
 * `OracleSpec.QueryCache.exists_agreesWithFn`: when every answer type is nonempty, some total
   answer function agrees with a given cache.
 * `OracleSpec.QueryLog.countQ_eq_occurrences`, `OracleSpec.QueryLog.getQueryValue?_eq_getAt?`:
-  counting and lookup in a log agree with PolyFun's operations on the corresponding trace.
+  counting agrees with the occurrence count on PolyFun traces. Lookup uses PolyFun's
+  `TraceList.getAt?`, which stops when it finds the requested occurrence.
 * `OracleSpec.QueryLog.getQueryValue?_append_self_at_countQ`: in `before ++ ⟨t, u⟩ :: after`,
   the answer to `t` at position `before.countQ (· = t)` among the `t` entries is `u`.
 * `OracleSpec.QuerySeed.pop_prependValues_singleton`,
@@ -684,7 +685,7 @@ section getQ
 /-- The entries of `log` whose query satisfies `p`, in log order. -/
 def getQ (log : QueryLog spec) (p : spec.Domain → Prop) [DecidablePred p] :
     List ((t : spec.Domain) × spec.Range t) :=
-  List.foldr (fun ⟨t, u⟩ xs => if p t then ⟨t, u⟩ :: xs else xs) [] log
+  log.filter fun e => p e.1
 
 @[simp]
 lemma getQ_nil (p : spec.Domain → Prop) [DecidablePred p] :
@@ -693,20 +694,19 @@ lemma getQ_nil (p : spec.Domain → Prop) [DecidablePred p] :
 @[simp]
 lemma getQ_cons (entry : (t : spec.Domain) × spec.Range t) (log : QueryLog spec)
     (p : spec.Domain → Prop) [DecidablePred p] :
-    getQ (entry :: log) p = if p entry.1 then entry :: getQ log p else getQ log p := rfl
+    getQ (entry :: log) p = if p entry.1 then entry :: getQ log p else getQ log p := by
+  simp [getQ, List.filter_cons]
 
 @[simp]
 lemma getQ_singleton (t : spec.Domain) (u : spec.Range t)
     (p : spec.Domain → Prop) [DecidablePred p] :
     getQ (singleton t u) p = if p t then [⟨t, u⟩] else [] := by
-  simp [singleton, getQ]
+  simp [singleton]
 
 @[simp]
 lemma getQ_append (log log' : QueryLog spec) (p : spec.Domain → Prop) [DecidablePred p] :
-    (log ++ log').getQ p = log.getQ p ++ log'.getQ p := by
-  induction log with
-  | nil => rfl
-  | cons hd tl ih => grind [getQ_cons]
+    (log ++ log').getQ p = log.getQ p ++ log'.getQ p :=
+  List.filter_append log log'
 
 end getQ
 
@@ -740,9 +740,27 @@ end countQ
 /-- The `n`-th answer in the log for queries to oracle `t`, if it exists. -/
 def getQueryValue? [DecidableEq ι] (log : QueryLog spec) (t : ι) (n : Nat) :
     Option (spec.Range t) :=
-  match (log.getQ (· = t))[n]? with
-  | none => none
-  | some ⟨t', u⟩ => if h : t' = t then some (h ▸ u) else none
+  PFunctor.TraceList.getAt? (P := spec.toPFunctor) (FreeMonoid.ofList log) t n
+
+/-- Query-log counting is the `OracleSpec` specialization of PolyFun's
+generic occurrence count on erased polynomial traces. -/
+lemma countQ_eq_occurrences [DecidableEq ι] (log : QueryLog spec) (t : ι) :
+    log.countQ (· = t) = PFunctor.TraceList.occurrences (P := spec.toPFunctor) t
+      (FreeMonoid.ofList log) :=
+  (PFunctor.TraceList.occurrences_eq_length_filter
+    (P := spec.toPFunctor) t (FreeMonoid.ofList log)).symm
+
+/-- Query-log lookup uses dependent lookup on PolyFun traces. -/
+lemma getQueryValue?_eq_getAt? [DecidableEq ι]
+    (log : QueryLog spec) (t : ι) (n : Nat) :
+    getQueryValue? log t n =
+      PFunctor.TraceList.getAt? (P := spec.toPFunctor) (FreeMonoid.ofList log) t n := rfl
+
+/-- A lookup succeeds precisely when the filtered log has the corresponding entry. -/
+lemma getQueryValue?_eq_some_iff [DecidableEq ι]
+    (log : QueryLog spec) (t : ι) (n : Nat) (u : spec.Range t) :
+    getQueryValue? log t n = some u ↔ (log.getQ (· = t))[n]? = some ⟨t, u⟩ :=
+  PFunctor.TraceList.getAt?_eq_some_iff (P := spec.toPFunctor) (FreeMonoid.ofList log) t n u
 
 /-- Decompose `getQ` across a `logQuery` step. -/
 lemma getQ_logQuery (log : QueryLog spec) (t : ι) (u : spec.Range t)
@@ -750,30 +768,11 @@ lemma getQ_logQuery (log : QueryLog spec) (t : ι) (u : spec.Range t)
     (log.logQuery t u).getQ p = log.getQ p ++ (if p t then [⟨t, u⟩] else []) := by
   simp [QueryLog.logQuery, QueryLog.singleton]
 
-/-- If `getQueryValue? log t n = some u`, then the `n`-th `t`-filtered entry of
-`log` is `⟨t, u⟩`. -/
-lemma getQ_getElem?_eq_of_getQueryValue?_eq_some [DecidableEq ι]
-    (log : QueryLog spec) (t : ι) (n : Nat) (u : spec.Range t)
-    (h : getQueryValue? log t n = some u) :
-    (log.getQ (· = t))[n]? = some ⟨t, u⟩ := by
-  rcases hopt : (log.getQ (· = t))[n]? with _ | ⟨t', u'⟩
-  · simp [getQueryValue?, hopt] at h
-  · obtain rfl : t' = t := by by_contra ht; simp [getQueryValue?, hopt, ht] at h
-    simpa [getQueryValue?, hopt] using h
-
-/-- Converse: if the `n`-th `t`-filtered entry is `⟨t, u⟩`, then
-`getQueryValue? log t n = some u`. -/
-lemma getQueryValue?_eq_some_of_getQ_getElem? [DecidableEq ι]
-    (log : QueryLog spec) (t : ι) (n : Nat) (u : spec.Range t)
-    (h : (log.getQ (· = t))[n]? = some ⟨t, u⟩) :
-    getQueryValue? log t n = some u := by
-  simp [getQueryValue?, h]
-
 /-- Every entry of `log.getQ (· = t)` has its first component equal to `t`. -/
 lemma getQ_eq_mem [DecidableEq ι] (log : QueryLog spec) (t : ι)
     {entry : (t' : ι) × spec.Range t'} (h : entry ∈ log.getQ (· = t)) :
-    entry.1 = t := by
-  induction log <;> grind [QueryLog.getQ_cons, QueryLog.getQ_nil]
+    entry.1 = t :=
+  of_decide_eq_true (List.mem_filter.mp h).2
 
 /-- If the `t`-filtered log has at least `n + 1` entries, then the indexed
 lookup succeeds. -/
@@ -781,8 +780,9 @@ lemma getQueryValue?_isSome_of_lt [DecidableEq ι]
     (log : QueryLog spec) (t : ι) (n : Nat)
     (h : n < (log.getQ (· = t)).length) :
     (getQueryValue? log t n).isSome := by
-  simp [getQueryValue?, List.getElem?_eq_getElem h,
-    getQ_eq_mem log t (List.getElem_mem h)]
+  rw [getQueryValue?_eq_getAt?, PFunctor.TraceList.getAt?_isSome_iff_lt_occurrences,
+    ← countQ_eq_occurrences]
+  exact h
 
 /-- Prepending an entry whose oracle index does not match `t` leaves the
 `t`-indexed view of the log unchanged. -/
@@ -790,55 +790,32 @@ lemma getQueryValue?_cons_of_ne [DecidableEq ι]
     (entry : (t' : ι) × spec.Range t') (log : QueryLog spec) (t : ι) (n : Nat)
     (h : entry.1 ≠ t) :
     getQueryValue? (entry :: log) t n = getQueryValue? log t n := by
-  simp [getQueryValue?, QueryLog.getQ_cons, h]
+  obtain ⟨t', u⟩ := entry
+  rw [getQueryValue?_eq_getAt?, FreeMonoid.ofList_cons]
+  exact PFunctor.TraceList.getAt?_cons_of_ne h _ _ _
 
 /-- The first matching entry is the zeroth indexed query value. -/
 @[simp] lemma getQueryValue?_cons_self_zero [DecidableEq ι]
     (t : ι) (u : spec.Range t) (log : QueryLog spec) :
     getQueryValue? (⟨t, u⟩ :: log) t 0 = some u :=
-  getQueryValue?_eq_some_of_getQ_getElem? _ _ _ _ (by simp [QueryLog.getQ_cons])
+  PFunctor.TraceList.getAt?_cons_self_zero (P := spec.toPFunctor) t u
+    (FreeMonoid.ofList log)
 
 /-- Prepending a matching entry shifts later indexed lookups by one. -/
 @[simp] lemma getQueryValue?_cons_self_succ [DecidableEq ι]
     (t : ι) (u : spec.Range t) (log : QueryLog spec) (n : Nat) :
-    getQueryValue? (⟨t, u⟩ :: log) t (n + 1) = getQueryValue? log t n := by
-  simp [getQueryValue?, QueryLog.getQ_cons]
+    getQueryValue? (⟨t, u⟩ :: log) t (n + 1) = getQueryValue? log t n :=
+  PFunctor.TraceList.getAt?_cons_self_succ (P := spec.toPFunctor) t u
+    (FreeMonoid.ofList log) n
 
 /-- The entry immediately following a prefix is found at the prefix's count
 of matching oracle queries. -/
 lemma getQueryValue?_append_self_at_countQ [DecidableEq ι]
     (before after : QueryLog spec) (t : ι) (u : spec.Range t) :
-    getQueryValue? (before ++ ⟨t, u⟩ :: after) t (before.countQ (· = t)) = some u :=
-  getQueryValue?_eq_some_of_getQ_getElem? _ _ _ _ (by simp [QueryLog.countQ])
-
-/-- Query-log counting is the `OracleSpec` specialization of PolyFun's
-generic occurrence count on erased polynomial traces. -/
-lemma countQ_eq_occurrences [DecidableEq ι] (log : QueryLog spec) (t : ι) :
-    log.countQ (· = t) = PFunctor.TraceList.occurrences (P := spec.toPFunctor) t
-      (FreeMonoid.ofList log) := by
-  change log.countQ (· = t) = log.countP (fun event => decide (event.1 = t))
-  induction log with
-  | nil => rfl
-  | cons entry log ih => rw [countQ_cons, ih, List.countP_cons]; split <;> simp [*]
-
-/-- Query-log lookup is the `OracleSpec` specialization of dependent lookup
-on PolyFun traces. -/
-lemma getQueryValue?_eq_getAt? [DecidableEq ι]
-    (log : QueryLog spec) (t : ι) (n : Nat) :
-    getQueryValue? log t n =
-      PFunctor.TraceList.getAt? (P := spec.toPFunctor)
-        (FreeMonoid.ofList log) t n := by
-  induction log generalizing n with
-  | nil => rfl
-  | cons entry log ih =>
-      rw [FreeMonoid.ofList_cons]
-      obtain ⟨t', u⟩ := entry
-      obtain rfl | h := eq_or_ne t' t
-      · cases n with
-        | zero => rw [getQueryValue?_cons_self_zero, PFunctor.TraceList.getAt?_cons_self_zero]
-        | succ n =>
-            rw [getQueryValue?_cons_self_succ, PFunctor.TraceList.getAt?_cons_self_succ, ih]
-      · rw [getQueryValue?_cons_of_ne _ _ _ _ h, PFunctor.TraceList.getAt?_cons_of_ne h, ih]
+    getQueryValue? (before ++ ⟨t, u⟩ :: after) t (before.countQ (· = t)) = some u := by
+  rw [getQueryValue?_eq_getAt?, countQ_eq_occurrences, FreeMonoid.ofList_append,
+    FreeMonoid.ofList_cons]
+  exact PFunctor.TraceList.getAt?_mul_self_occurrences _ _ _ _
 
 /-- Whether `log` has an entry for the query `t`. -/
 def wasQueried [DecidableEq ι] (log : QueryLog spec) (t : spec.Domain) : Bool :=
@@ -847,9 +824,7 @@ def wasQueried [DecidableEq ι] (log : QueryLog spec) (t : spec.Domain) : Bool :
 lemma getQ_ne_nil_iff_mem_map_fst [DecidableEq ι]
     (log : QueryLog spec) (t : spec.Domain) :
     log.getQ (· = t) ≠ [] ↔ t ∈ log.map (fun e => e.1) := by
-  induction log with
-  | nil => simp
-  | cons hd tl ih => rcases eq_or_ne hd.1 t with h | h <;> simp [List.mem_map, ih, h, Ne.symm]
+  simp [getQ, List.filter_eq_nil_iff, List.mem_map]
 
 lemma wasQueried_eq_decide_mem_map_fst [DecidableEq ι]
     (log : QueryLog spec) (t : spec.Domain) :

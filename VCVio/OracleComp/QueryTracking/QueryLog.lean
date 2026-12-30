@@ -72,14 +72,14 @@ lemma lookup?_eq_getQueryValue? (log : QueryLog spec) (t : spec.Domain) :
     log.lookup? t = log.getQueryValue? t 0 := rfl
 
 @[simp]
-lemma lookup?_nil (t : spec.Domain) : lookup? ([] : QueryLog spec) t = none := by
-  simp [lookup?, getQueryValue?]
+lemma lookup?_nil (t : spec.Domain) : lookup? ([] : QueryLog spec) t = none := rfl
 
 lemma lookup?_cons (t' : spec.Domain) (u : spec.Range t') (rest : QueryLog spec)
     (t : spec.Domain) :
     lookup? (⟨t', u⟩ :: rest) t
-      = if ht : t' = t then some (ht ▸ u) else lookup? rest t := by
-  by_cases ht : t' = t <;> simp [lookup?, getQueryValue?, ht]
+      = if ht : t' = t then some (ht ▸ u) else lookup? rest t :=
+  PFunctor.TraceList.getAt?_cons_zero (P := spec.toPFunctor) ⟨t', u⟩
+    (FreeMonoid.ofList rest) t
 
 /-- The reply returned by a successful first-match lookup occurs in the log. -/
 theorem mem_of_lookup?_eq_some (log : QueryLog spec) (t : spec.Domain) (v : spec.Range t)

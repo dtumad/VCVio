@@ -138,6 +138,13 @@ A prefilled cache takes precedence over the table. For dependent response types 
 of the table, `evalDist_simulateQ_withCaching_run'_eq_table` asks that the table's law be unchanged
 when one cell is drawn again. Both compare the output only, after discarding the cache.
 
+## Finding an occurrence in a log
+
+`log.getQueryValue? t n` calls PolyFun's `TraceList.getAt?`. It stops at the
+requested occurrence. Index zero gives the first reply, even when later replies
+differ. For proofs that use the filtered list, `QueryLog.getQueryValue?_eq_some_iff`
+identifies a successful lookup with the corresponding entry of `log.getQ (· = t)`.
+
 ## Runs with fixed answers
 
 `evalWithAnswerFn ans oa` answers every query with a fixed `ans : QueryImpl spec Id`, and

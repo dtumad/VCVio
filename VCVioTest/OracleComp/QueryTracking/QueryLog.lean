@@ -31,6 +31,16 @@ theorem lookup_first_repeated :
     log.lookup? false = some (7 : ℕ) ∧ log.lookup? true = some true := by
   decide
 
+-- Filtered and direct lookup agree on the second numeric reply, with one Boolean
+-- reply in between. Another numeric lookup past the end fails.
+example :
+    let log : QueryLog replies := [⟨false, (7 : ℕ)⟩, ⟨true, true⟩, ⟨false, (9 : ℕ)⟩]
+    log.getQueryValue? false 1 = some (9 : ℕ) ∧
+      log.getQueryValue? false 2 = none ∧ log.countQ (· = false) = 2 := by
+  dsimp only
+  rw [QueryLog.getQueryValue?_eq_some_iff]
+  exact ⟨rfl, rfl, rfl⟩
+
 /-- Removing private samples from an interleaved log keeps both public slots, their order,
 and repeated queries with different answers. -/
 theorem erase_private_interleaved :
