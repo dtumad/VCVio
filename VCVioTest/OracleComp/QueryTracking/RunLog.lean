@@ -6,6 +6,7 @@ Authors: Devon Tuma
 
 module
 public import VCVio.OracleComp.QueryTracking.RunLog
+import VCVio.OracleComp.Coinductive.Machine
 import VCVio.OracleComp.QueryTracking.ConsistentRun
 public import VCVio.OracleComp.QueryTracking.RandomOracle.Simulation
 public import VCVio.EvalDist.ProbabilityBounds
@@ -373,5 +374,27 @@ example : QueryLog.Consistent (spec := Unit →ₒ Empty)
     ¬ Nonempty (QueryImpl (Unit →ₒ Empty) Id) :=
   ⟨fun _ h => (List.not_mem_nil h).elim, fun ⟨a⟩ => (a ()).run.elim⟩
 
+
+/-! ## A costly timeout -/
+
+-- The first two calls each pay the price of the same key. The third uses a different key.
+private def three : Unit → OracleComp (Bool →ₒ Bool) Bool := fun _ => do
+  let _ ← liftM ((Bool →ₒ Bool).query true)
+  let _ ← liftM ((Bool →ₒ Bool).query true)
+  liftM ((Bool →ₒ Bool).query false)
+
+example {ω : Type} [AddMonoid ω] (c : Bool → ω) (ans : QueryImpl (Bool →ₒ Bool) Id) :
+    ((toMachine three).runWithInput (ans.withAddCost c).toHandler 2 ()).runAdd =
+      (none, c true + c true) := by
+  change (simulateQ (ans.withAddCost c) ((toMachine three).run 2 ())).runAdd = _
+  rw [(toMachine_implements three).runAdd_eq_take_runLog]
+  simp [three]
+
+example {ω : Type} [AddMonoid ω] (c : Bool → ω) (ans : QueryImpl (Bool →ₒ Bool) Id) :
+    ((toMachine three).runWithInput (ans.withAddCost c).toHandler 4 ()).runAdd =
+      (some (ans false), c true + c true + c false) := by
+  change (simulateQ (ans.withAddCost c) ((toMachine three).run 4 ())).runAdd = _
+  rw [(toMachine_implements three).runAdd_eq_take_runLog]
+  simp [three, add_assoc]
 
 end VCVioTest.RunLog

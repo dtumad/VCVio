@@ -162,6 +162,12 @@ costs at most one under its own indicator charge, every path is consistent. Then
 a bound on all deterministic writer runs. A third query after two different replies to the
 same request illustrates why the hypothesis matters. Every fixed function skips that branch.
 
+For an [oracle machine](../../VCVio/OracleComp/Coinductive/Machine.lean) with
+`h : M.Implements program`, use `h.runAdd_eq_take_runLog` at any fuel. With fixed answers,
+each completed call contributes its price, in order, through the last available unit of fuel.
+If another request is pending, the result is `none`. The charges recorded so far remain.
+`h.runLog_eq_take` gives the same prefix, including replies.
+
 A program whose queries all satisfy `P` does not read a cache outside `P`: from two caches that
 agree on `P`, `QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatisfy` returns the
 same results, and so does

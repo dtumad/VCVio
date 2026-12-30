@@ -177,8 +177,8 @@ locations and measurements. [Lean release notes](https://lean-lang.org/doc/refer
 | `@[reducible]` on `OracleComp`, `OracleSpec.toPFunctor`, `ofFn`, `unifSpec`, `ProbComp` | Type-level constructors; instance discrimination-tree keys depend on them (`docs/agents/gotchas.md` §7). |
 | Unbundled instance hypotheses on oracle answer types (`[DecidableEq ι]`, `[Fintype (spec.Range t)]`, `[∀ t, Inhabited (spec.Range t)]`, …) | Lean core (`DecidableEq (Sigma β)` at `Init/Core.lean:1508`), Mathlib (`PFunctor.Obj.iget [DecidableEq P.A]`, `MvPFunctor.Obj.inhabited [∀ i, Inhabited (α i)]`, `WType` `[∀ a, Fintype (β a)]`, `Sigma.instFintype`, `decidablePiFintype`), cslib, and PolyFun's own API (213 `[DecidableEq P.A]` binders) all take per-consumer hypotheses; no upstream defines an instance-bundle class for a polynomial functor, and every upstream unconstrained `DecidableEq α` conclusion is a `def` or a lowered-priority projection of a class with more content. The former bundled `OracleSpec.{DecidableEq,Fintype,Inhabited}` classes were keyed `C *` through the reducible `Domain`/`Range` (#772; `docs/agents/gotchas.md` §8b) and were deleted; `PFunctor.{DecidableEq,Fintype,Inhabited}` in PolyFun (ported from VCVio, consumed nowhere) are deleted in the follow-up PolyFun PR. `UniformAnswerMeasure` is a proposition about the chosen measures, matching Mathlib's `uniformOn` API (`instIsProbabilityMeasure_uniformOn_univ [Finite Ω] [Nonempty Ω]`). |
 | `SampleableType` as one class (`selectElem` plus the law `𝒟[$ᵗ β] = uniformOn Set.univ`), with `SampleableType.nonempty`/`SampleableType.finite` as `priority := 100` instances | The bundled shape follows Mathlib's `Fintype`/`FinEnum` (data plus its laws, no separate `Lawful*` mixin; the `BEq`/`LawfulBEq` split exists only because unlawful `BEq` is used). The derived `Prop` instances are wildcard-keyed exactly like `Finite.of_fintype` (`Mathlib/Data/Fintype/EquivFin.lean:170`, `priority := 900`) and `instNonemptyOfInhabited`, and the lowered priority is that file's own "we want `Finite` instances to have higher priority than ones coming from `Fintype`" rule applied one level further down. `Nonempty` and `Finite` are `class inductive`s, so `extends` is not available for them. |
-| `scripts/AxiomSweep.lean` | `leanprover-community/axiom-audit` (reachable through `lean-action`'s `axiom-audit` input) is allowlist-only with **no committed baseline**, so it cannot express the shrink-only `sorryAx` ratchet (40 entries on `main`) or the `._native.` zero-debt rule (now with an empty grandfathered list: no `native_decide` remains in the proof libraries). |
-| Sub-probability, TV/Rényi/KL divergences, couplings, `NegativeHypergeometric`, `MeasurableSpace (Option/Except)`, the `ToMathlib/Control` monad-theory files, `OrderEnrichedCategory`, `FinRatPMF`, the `LatticeCrypto/Ring` backend, the concrete SHA-2/Keccak/FPR implementations | Verified absent from the pinned trees by keyword grep (`IsSubprobability`, `Coupling` (only Gromov–Hausdorff hits), `hypergeometric`, `MeasurableSpace (Option`, `DijkstraMonad\|GradedMonad\|IndexedMonad\|RelativeMonad\|OrderedMonad\|MonadTransformer`, `MonoidalCategory Preord`, `NTT\|negacyclic`). |
+| `scripts/AxiomSweep.lean` | **Original survey.** `leanprover-community/axiom-audit` (reachable through `lean-action`'s `axiom-audit` input) is allowlist-only with **no committed baseline**, so it cannot express the shrink-only `sorryAx` ratchet (40 entries on `main`) or the `._native.` zero-debt rule (now with an empty grandfathered list: no `native_decide` remains in the proof libraries). |
+| Sub-probability, TV/Rényi/KL divergences, couplings, `NegativeHypergeometric`, `MeasurableSpace (Option/Except)`, the `ToMathlib/Control` monad-theory files, `OrderEnrichedCategory`, `FinRatPMF`, the `LatticeCrypto/Ring` backend, the concrete SHA-2/Keccak/FPR implementations | At the original survey, verified absent from the pinned trees by keyword grep (`IsSubprobability`, `Coupling` (only Gromov–Hausdorff hits), `hypergeometric`, `MeasurableSpace (Option`, `DijkstraMonad\|GradedMonad\|IndexedMonad\|RelativeMonad\|OrderedMonad\|MonadTransformer`, `MonoidalCategory Preord`, `NTT\|negacyclic`). |
 
 ### Upstream — belongs elsewhere (recorded; not opened in this sweep)
 
@@ -300,11 +300,19 @@ the charge writer `PFunctor.Handler.withChargeW`. VCVio uses the same charge fun
 vector through `QueryImpl.withCounting`. The expectation in `CostModel.lean` delegates to
 `AddWriterT.expectedCost`. See [query tracking](../agents/query-tracking.md).
 
-**`OracleSpec` operations vs PolyFun**: `OracleSpec`'s
-`+`/`×`/`Σ`/`Π` are re-declared for `ι → Type` indexing but are `rfl`-bridged to
-`PFunctor.add/sigma/pi` (`toPFunctor_add/sigma/mul/pi` in `OracleSpec.lean`); the theory is
-not re-proved. `QueryImpl`/`ProbHandler` vs PolyFun `Sampler`/`Decoration` remains
-two vocabularies for one concept; reconcile when the Kleisli–Mealy wiring lands.
+PolyFun's `Implements.output_ofHandler_run` and `Implements.trace_ofHandler_run`
+describe the selected path at every fuel. VCVio's `Implements.runAdd_eq_take_runLog`
+combines the two with the cost of the log prefix. It covers fixed answers and includes
+cutoffs. The separate `ImplementsWithin.simulateQ_run_eq` holds for every lawful target
+monad under a budget that covers all paths.
+
+**Oracle specifications and handlers.** The sum, product, dependent sum and dependent
+product of oracle specifications have indexing of the form `ι → Type`. The equations
+`toPFunctor_add`, `toPFunctor_mul`, `toPFunctor_sigma` and `toPFunctor_pi` in
+`OracleSpec.lean` identify these with their polynomial operations.
+`QueryImpl.equivHandler` identifies a query implementation with a PolyFun handler.
+`ProbHandler` specializes this to `ProbComp`. PolyFun's interaction samplers and
+decorations are indexed by protocol trees.
 
 **Deprecated aliases.** 25 `@[deprecated (since := "2026-06-25")] alias` blocks and 5 dated
 2026-08-20 remained; no old name had a use in the repo; `docs/agents/gotchas.md` §18 already

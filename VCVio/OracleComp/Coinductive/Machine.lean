@@ -8,6 +8,8 @@ module
 public import VCVio.OracleComp.Coinductive.DynSystem
 public import PolyFun.PFunctor.Dynamical.DynComputation.Bounded
 public import PolyFun.PFunctor.Dynamical.Simulation
+public import VCVio.OracleComp.QueryTracking.DeterminedCost
+import PolyFun.PFunctor.Dynamical.DynComputation.Trace
 
 /-!
 # Oracle machines
@@ -45,6 +47,10 @@ theory.
   asks the first query of the rest and moves to its continuation.
 
 ## Main statements
+
+* `PFunctor.DynSystem.DynComputation.Implements.runAdd_eq_take_runLog`: at any fuel,
+  a fixed handler pays for the corresponding prefix of the program log. This includes
+  the charge on a run that stops early.
 
 * `OracleComp.OracleMachine.implements_iff_behavior_eq`: `M.Implements program` holds exactly
   when the behavior of `M` at each input is the query tree of the program.
@@ -117,6 +123,37 @@ theorem toMachine_implements {α β : Type u} (program : α → OracleComp spec 
   DynComputation.implements_ofFreeM program
 
 end OracleComp
+
+namespace PFunctor.DynSystem.DynComputation.Implements
+
+open OracleComp FreeM
+
+variable {ι α β : Type u} {spec : OracleSpec.{u, u} ι}
+  {M : OracleMachine spec α β} {p : α → OracleComp spec β}
+
+/-- The run log of a machine with fuel `k` is the prefix of length at most `k` of the log
+of the program it implements, including the repeated queries. -/
+theorem runLog_eq_take (h : M.Implements p) (ans : QueryImpl spec Id) (k : ℕ) (x : α) :
+    runLog ans (M.run k x) = (runLog ans (p x)).take k := by
+  rw [runLog_eq_trace, runLog_eq_trace]
+  exact h.trace_ofHandler_run (fun t => (ans t).run) k x
+
+/-- For fixed answers, the machine returns the answer of the program exactly when the
+selected path fits its fuel. The writer charges the queries in order, up to the cutoff.
+The charges need not commute. -/
+theorem runAdd_eq_take_runLog (h : M.Implements p) {ω : Type u} [AddMonoid ω]
+    (ans : QueryImpl spec Id) (c : spec.Domain → ω) (k : ℕ) (x : α) :
+    (simulateQ (ans.withAddCost c) (M.run k x)).runAdd =
+      (if (runLog ans (p x)).length ≤ k then some (evalWithAnswerFn ans (p x)) else none,
+        (((runLog ans (p x)).take k).map fun e => c e.1).sum) := by
+  rw [runAdd_withAddCost_eq_runLog, h.runLog_eq_take]
+  refine Prod.ext ?_ rfl
+  have result := h.output_ofHandler_run (fun t => (ans t).run) k x
+  rw [output_ofHandler, output_ofHandler, Path.length_eq_length_trace] at result
+  rw [runLog_eq_trace]
+  exact result
+
+end PFunctor.DynSystem.DynComputation.Implements
 
 namespace PFunctor.DynSystem.DynComputation.ImplementsWithin
 
