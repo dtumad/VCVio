@@ -170,6 +170,7 @@ public import VCVioTest.OracleComp.QueryAndHandlerLaws
 public import VCVioTest.OracleComp.QueryLogRelabel
 public import VCVioTest.OracleComp.QueryTracking.DependentTable
 public import VCVioTest.OracleComp.QueryTracking.ExpectedQueryCount.Potential
+public import VCVioTest.OracleComp.QueryTracking.IndexedLog
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Guess
 public import VCVioTest.OracleComp.QueryTracking.LoggingOracle.Run
 public import VCVioTest.OracleComp.QueryTracking.QueryLog

@@ -155,6 +155,13 @@ agree on `P`, `QueryImpl.fst_map_run_simulateQ_withCaching_eq_of_allQueriesSatis
 same results, and so does
 `OracleSpec.fst_map_run_simulateQ_romImpl_eq_of_allQueriesSatisfy` in the random oracle model.
 
+When each question has a known position, `QueryLog.indexedLens spec key index` maps
+a question to one probe. The reply is `none` if the cell is missing or its key differs.
+The handler can use a list or an array. Position calculation, key comparison and the
+cost of indexing are outside this count. If keys repeat, a probe agrees with the
+earliest answer exactly under `QueryLog.lookup?_eq_indexedLens_iff`. For consistent
+logs, any cell with the requested key works.
+
 ## Universes
 
 `IsChargeBound` and `WorstCaseCostBound` take the query index, the responses, the program result and
