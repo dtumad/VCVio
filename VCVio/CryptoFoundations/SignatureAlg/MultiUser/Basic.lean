@@ -43,9 +43,9 @@ under user `i`'s key, and user `i` must never have returned `σ` on `m`.
 * `SignatureAlg.MultiUser.reduce_queryBound`: each reduction makes at most as many signing queries
   as the multi-user forger.
 
-The bound loses the factor `n` of the guessing argument and holds for every scheme. Each
-reduction runs the forger once; its extra work is `n - 1` key generations and the signatures of
-the users other than `i`.
+The bound sums the single-user advantages for a scheme with a chosen fallback signature.
+For each `i < n`, the reduction runs the forger once, generates the other `n - 1` keys
+and answers signing requests for the other users locally.
 -/
 
 public section
@@ -156,9 +156,9 @@ theorem implR_inr (alg : SignatureAlg ProbComp M PK SK S) (before after : List (
     (im : ℕ × M) : implR alg before after (.inr im) = signR alg before after im := by
   simp only [implR, QueryImpl.passthrough_add, QueryImpl.add_apply_inr]
 
-/-- **The reduction for user `i`** of an `n`-user forger. It plants the challenge key at `i`,
-draws the other `n - 1` keys, and runs the forger under `implR`. It outputs the forgery, using
-`fallback` on `none`. -/
+/-- For `i < n`, the reduction plants the challenge key at `i` among `n` keys and generates
+the other `n - 1` keys locally. It runs the forger under `implR` and uses `fallback` on `none`.
+For `n ≤ i`, the list has length `i + 1`. These indices lie outside the sum. -/
 @[expose] def reduce (alg : SignatureAlg ProbComp M PK SK S) (n i : ℕ)
     (fallback : S) (adv : StrongUnforgeableAdversary (muAlg alg n)) :
     StrongUnforgeableAdversary alg where
@@ -279,8 +279,8 @@ theorem mem_of_mem_projLog (i : ℕ) (log : QueryLog (ℕ × M →ₒ Option S))
   · simp [hj] at hd
 
 open scoped Classical in
-/-- The single-user experiment of `reduce alg n i fallback adv`, written as a run of the `n`-user
-game on the key list `before ++ (pk, sk) :: after`. -/
+/-- The single-user experiment of `reduce alg n i fallback adv`, written using the simulated
+signing oracle on the key list `before ++ (pk, sk) :: after`. -/
 theorem experiment_reduce (alg : SignatureAlg ProbComp M PK SK S) (n i : ℕ) (fallback : S)
     (adv : StrongUnforgeableAdversary (muAlg alg n)) :
     strongUnforgeableExperiment (reduce alg n i fallback adv) = do
