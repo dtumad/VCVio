@@ -13,11 +13,11 @@ public import VCVio.OracleComp.QueryTracking.QueryCost
 # Charges of completed paths and expected charges
 
 The function `cm : spec.Domain → ω` assigns `cm t : ω` for each query `t` that a
-computation `oa : OracleComp spec α` makes, and the charges of successive queries add up in the
-commutative monoid `ω`. The charge depends only on the query input. It does not see the answer,
-it does not measure the work done between queries, and a repeated query is charged again. Typical
-cost types are `ℕ`, where `(fun _ => (1 : ℕ))` counts queries, `ℝ≥0∞`, and vectors `ι → ℕ` with one
-coordinate per oracle.
+computation `oa : OracleComp spec α` makes. Charges add in execution order. A path bound
+uses addition, zero and a comparison. Instrumentation uses an additive monoid. A charge depends
+only on the query input. Repetitions incur a charge each time. Work between queries is free.
+Typical cost types are `ℕ`, where `(fun _ => (1 : ℕ))` counts queries, `ℝ≥0∞`, and vectors
+`ι → ℕ` with one coordinate per oracle.
 
 The file gives two kinds of bound. `WorstCaseCostBound oa cm B` is a worst-case bound: along every
 completed path of `oa`, that is for every sequence of answers that leads to a result, the total
@@ -112,20 +112,20 @@ variable {ι : Type uι} {spec : OracleSpec.{uι, v} ι} {α β : Type uα} {ω 
 answers that leads to a result, the sum of the charges `cm t` of the queries on the path
 is at most `bound`. No distribution on the answers is involved. With signed charges this bounds
 completed paths only, not their prefixes. -/
-def WorstCaseCostBound [AddCommMonoid ω] [Preorder ω]
+def WorstCaseCostBound [Add ω] [Zero ω] [LE ω]
     (oa : OracleComp spec α) (cm : spec.Domain → ω) (bound : ω) : Prop :=
   ∀ p : PFunctor.FreeM.Path oa, PFunctor.FreeM.Path.charge cm oa p ≤ bound
 
 /-- A worst-case cost bound bounds the charge of every completed path. It says nothing about
 prefixes: with negative charges, a prefix may exceed a budget that every completed path meets. -/
-theorem worstCaseCostBound_iff_forall_charge_le [AddCommMonoid ω] [Preorder ω]
+theorem worstCaseCostBound_iff_forall_charge_le [Add ω] [Zero ω] [LE ω]
     (oa : OracleComp spec α) (cm : spec.Domain → ω) (bound : ω) :
     WorstCaseCostBound oa cm bound ↔
       ∀ p : PFunctor.FreeM.Path oa, PFunctor.FreeM.Path.charge cm oa p ≤ bound :=
   Iff.rfl
 
 /-- A worst-case cost bound holds for every larger budget. -/
-theorem WorstCaseCostBound.mono [AddCommMonoid ω] [Preorder ω]
+theorem WorstCaseCostBound.mono [Add ω] [Zero ω] [Preorder ω]
     {oa : OracleComp spec α} {cm : spec.Domain → ω} {bound bound' : ω}
     (h : WorstCaseCostBound oa cm bound) (hle : bound ≤ bound') :
     WorstCaseCostBound oa cm bound' :=
@@ -133,7 +133,7 @@ theorem WorstCaseCostBound.mono [AddCommMonoid ω] [Preorder ω]
 
 /-- A budget bounds a sequenced program when it bounds the charge of each completed path through
 the first program followed by a completed path through the continuation at its output. -/
-theorem worstCaseCostBound_bind_iff [AddCommMonoid ω] [Preorder ω]
+theorem worstCaseCostBound_bind_iff [AddMonoid ω] [LE ω]
     (first : OracleComp spec α) (next : α → OracleComp spec β) (cm : spec.Domain → ω)
     (bound : ω) :
     WorstCaseCostBound (first >>= next) cm bound ↔
@@ -143,19 +143,20 @@ theorem worstCaseCostBound_bind_iff [AddCommMonoid ω] [Preorder ω]
           PFunctor.FreeM.Path.charge cm _ q ≤ bound := by
   constructor
   · intro h p q
-    exact (PFunctor.FreeM.Path.charge_joinBind first next p q).symm.trans_le
-      (h (PFunctor.FreeM.Path.joinBind first next p q))
+    rw [← PFunctor.FreeM.Path.charge_joinBind first next p q]
+    exact h _
   · intro h q
-    exact (PFunctor.FreeM.Path.charge_splitBind first next q).trans_le (h _ _)
+    erw [PFunctor.FreeM.Path.charge_splitBind first next q]
+    exact h _ _
 
 /-- A pure computation has zero charge. -/
-@[simp] theorem worstCaseCostBound_pure [AddCommMonoid ω] [Preorder ω]
+@[simp] theorem worstCaseCostBound_pure [Add ω] [Zero ω] [LE ω]
     (a : α) (cm : spec.Domain → ω) (B : ω) :
     WorstCaseCostBound (pure a : OracleComp spec α) cm B ↔ 0 ≤ B :=
   ⟨fun h => h ⟨⟩, fun h _ => h⟩
 
 /-- Mapping a function over the output does not change which worst-case bounds hold. -/
-theorem worstCaseCostBound_map_iff [AddCommMonoid ω] [Preorder ω]
+theorem worstCaseCostBound_map_iff [AddMonoid ω] [LE ω]
     (program : OracleComp spec α) (f : α → β) (cm : spec.Domain → ω) (budget : ω) :
     WorstCaseCostBound (f <$> program) cm budget ↔ WorstCaseCostBound program cm budget := by
   rw [map_eq_bind_pure_comp, worstCaseCostBound_bind_iff]
@@ -163,7 +164,7 @@ theorem worstCaseCostBound_map_iff [AddCommMonoid ω] [Preorder ω]
     ⟨fun h => by simpa using h ⟨⟩, fun h _ => by simpa using h⟩
 
 /-- Every completed response of a single query has its designated charge. -/
-theorem worstCaseCostBound_query [AddCommMonoid ω] [Preorder ω] (query : spec.Domain)
+theorem worstCaseCostBound_query [AddZeroClass ω] [Preorder ω] (query : spec.Domain)
     (cm : spec.Domain → ω) :
     WorstCaseCostBound (spec.query query : OracleComp spec (spec.Range query)) cm
       (cm query) := by
@@ -171,7 +172,7 @@ theorem worstCaseCostBound_query [AddCommMonoid ω] [Preorder ω] (query : spec.
   exact (add_zero _).le
 
 /-- Pathwise budgets add under sequencing. -/
-theorem WorstCaseCostBound.bind [AddCommMonoid ω] [Preorder ω] [IsOrderedAddMonoid ω]
+theorem WorstCaseCostBound.bind [AddMonoid ω] [Preorder ω] [AddLeftMono ω] [AddRightMono ω]
     {oa : OracleComp spec α} {k : α → OracleComp spec β} {cm : spec.Domain → ω} {A B : ω}
     (ha : WorstCaseCostBound oa cm A) (hb : ∀ a, WorstCaseCostBound (k a) cm B) :
     WorstCaseCostBound (oa >>= k) cm (A + B) :=
@@ -179,13 +180,13 @@ theorem WorstCaseCostBound.bind [AddCommMonoid ω] [Preorder ω] [IsOrderedAddMo
 
 /-- A weighted budget bounds the charge of every completed instrumented path. -/
 theorem OracleComp.worstCaseCostBound_of_isChargeBound
-    [AddCommMonoid ω] [Preorder ω] {oa : OracleComp spec α} {w : ι → ω} {W : ω}
+    [AddMonoid ω] [Preorder ω] {oa : OracleComp spec α} {w : ι → ω} {W : ω}
     (h : PFunctor.FreeM.IsChargeBound oa w W) : WorstCaseCostBound oa w W :=
   fun p => by simpa using PFunctor.FreeM.Path.charge_le_of_isChargeBound h p
 
 /-- For nonnegative charges, completed paths detect overspending when every reachable call
 has a reply. Without progress a charged call can have no completed path through it. -/
-theorem WorstCaseCostBound.toIsChargeBound [AddCommMonoid ω] [PartialOrder ω]
+theorem WorstCaseCostBound.toIsChargeBound [AddMonoid ω] [Preorder ω]
     [CanonicallyOrderedAdd ω] {oa : OracleComp spec α} {c : spec.Domain → ω} {B : ω}
     (h : WorstCaseCostBound oa c B) (hp : oa.ProgramProgress) : oa.IsChargeBound c B :=
   PFunctor.FreeM.Path.isChargeBound_of_forall_charge_le hp fun p => by simpa using h p
@@ -206,19 +207,19 @@ variable {ι : Type uι} {spec : OracleSpec.{uι, u} ι} {α β : Type u} {ω : 
 query charges in an `AddWriterT ω` layer. It is `(QueryImpl.id' spec).withAddCost costFn`: each
 query `t` adds `costFn t` to the cost and is then made unchanged. The charge depends only on the
 query input, not on the work done between queries. -/
-def addCostOracle [AddCommMonoid ω] (costFn : spec.Domain → ω) :
+def addCostOracle [AddMonoid ω] (costFn : spec.Domain → ω) :
     QueryImpl spec (AddWriterT ω (OracleComp spec)) :=
   (QueryImpl.id' spec).withAddCost costFn
 
 /-- The additive cost oracle is PolyFun's charge writer on the identity handler: each query
 writes its charge and is then issued unchanged. -/
-theorem addCostOracle_eq_withChargeW [AddCommMonoid ω] (costFn : spec.Domain → ω) :
+theorem addCostOracle_eq_withChargeW [AddMonoid ω] (costFn : spec.Domain → ω) :
     addCostOracle costFn =
       .ofHandler ((PFunctor.Handler.id spec.toPFunctor).withChargeW costFn) :=
   QueryImpl.withAddCost_eq_withChargeW _ costFn
 
 @[simp]
-lemma fst_map_run_simulateQ_addCostOracle [AddCommMonoid ω] (costFn : spec.Domain → ω)
+lemma fst_map_run_simulateQ_addCostOracle [AddMonoid ω] (costFn : spec.Domain → ω)
     (oa : OracleComp spec α) :
     Prod.fst <$> (simulateQ (addCostOracle costFn) oa).run = oa :=
   (QueryImpl.fst_map_run_simulateQ_withAddCost _ costFn oa).trans (simulateQ_id' oa)
@@ -227,7 +228,7 @@ lemma fst_map_run_simulateQ_addCostOracle [AddCommMonoid ω] (costFn : spec.Doma
 `simulateQ (addCostOracle cm) oa`: each query `t` adds `cm t` to an
 `AddWriterT ω` cost before it is made. `costDist`, `expectedCost` and `ExpectedCostBound` are
 defined from this run. -/
-abbrev instrumentedRun [AddCommMonoid ω] (oa : OracleComp spec α) (cm : spec.Domain → ω) :
+abbrev instrumentedRun [AddMonoid ω] (oa : OracleComp spec α) (cm : spec.Domain → ω) :
     AddWriterT ω (OracleComp spec) α :=
   simulateQ ((QueryImpl.id' spec).withAddCost cm) oa
 
@@ -238,18 +239,18 @@ instance is the joint distribution of the output and the total charge.
 
 Since `Multiplicative ω` and `ω` are definitionally equal, the second component
 of the product can be used directly as `ω`. -/
-def costDist [AddCommMonoid ω] (oa : OracleComp spec α) (cm : spec.Domain → ω) :
+def costDist [AddMonoid ω] (oa : OracleComp spec α) (cm : spec.Domain → ω) :
     OracleComp spec (α × Multiplicative ω) :=
   (instrumentedRun oa cm).run
 
 /-- A pure computation records zero query cost. -/
-@[simp] theorem costDist_pure [AddCommMonoid ω] (value : α) (cm : spec.Domain → ω) :
+@[simp] theorem costDist_pure [AddMonoid ω] (value : α) (cm : spec.Domain → ω) :
     costDist (pure value) cm = pure (value, 1) := by
   simp only [costDist, instrumentedRun, simulateQ_pure, WriterT.run_pure]
 
 /-- The charge of `first >>= next` is the charge of `first` plus the charge of `next` at the
 output of `first`. -/
-theorem costDist_bind [AddCommMonoid ω] (first : OracleComp spec α)
+theorem costDist_bind [AddMonoid ω] (first : OracleComp spec α)
     (next : α → OracleComp spec β) (cm : spec.Domain → ω) :
     costDist (first >>= next) cm = (do
       let left ← costDist first cm
@@ -258,14 +259,14 @@ theorem costDist_bind [AddCommMonoid ω] (first : OracleComp spec α)
   simp [costDist, instrumentedRun, WriterT.run_bind]
 
 /-- A single query records its designated charge and retains the response. -/
-theorem costDist_query [AddCommMonoid ω] (query : spec.Domain) (cm : spec.Domain → ω) :
+theorem costDist_query [AddMonoid ω] (query : spec.Domain) (cm : spec.Domain → ω) :
     costDist (spec.query query : OracleComp spec (spec.Range query)) cm = (do
       let response ← (spec.query query : OracleComp spec (spec.Range query))
       return (response, Multiplicative.ofAdd (cm query))) := by
   simp [costDist, instrumentedRun, QueryImpl.withAddCost, WriterT.run_bind]
 
 /-- Mapping a function over the output maps the output of `costDist` and keeps the charge. -/
-theorem costDist_map [AddCommMonoid ω] (program : OracleComp spec α) (f : α → β)
+theorem costDist_map [AddMonoid ω] (program : OracleComp spec α) (f : α → β)
     (cm : spec.Domain → ω) :
     costDist (f <$> program) cm =
       (fun result => (f result.1, result.2)) <$> costDist program cm := by
@@ -273,13 +274,13 @@ theorem costDist_map [AddCommMonoid ω] (program : OracleComp spec α) (f : α �
 
 /-- Cost instrumentation does not change the output distribution. -/
 @[simp]
-theorem fst_map_costDist [AddCommMonoid ω] (oa : OracleComp spec α) (cm : spec.Domain → ω) :
+theorem fst_map_costDist [AddMonoid ω] (oa : OracleComp spec α) (cm : spec.Domain → ω) :
     (Prod.fst : α × Multiplicative ω → α) <$> costDist oa cm = oa :=
   fst_map_run_simulateQ_addCostOracle cm oa
 
 /-- **Completed paths.** The reachable `(output, totalCost)` pairs of the instrumented run are
 the outputs of the completed paths of `oa` with their charges under `cm`. -/
-theorem support_costDist_eq_range_path [AddCommMonoid ω] (oa : OracleComp spec α)
+theorem support_costDist_eq_range_path [AddMonoid ω] (oa : OracleComp spec α)
     (cm : spec.Domain → ω) :
     support (costDist oa cm) = Set.range fun p : PFunctor.FreeM.Path oa =>
       (PFunctor.FreeM.output oa p,
@@ -288,7 +289,7 @@ theorem support_costDist_eq_range_path [AddCommMonoid ω] (oa : OracleComp spec 
   exact PFunctor.Handler.support_run_liftM_id_withChargeW cm oa
 
 /-- `WorstCaseCostBound` is equivalently a support bound over `costDist`. -/
-theorem worstCaseCostBound_iff_support_bound [AddCommMonoid ω] [Preorder ω]
+theorem worstCaseCostBound_iff_support_bound [AddMonoid ω] [LE ω]
     (oa : OracleComp spec α) (cm : spec.Domain → ω) (bound : ω) :
     WorstCaseCostBound oa cm bound ↔
       ∀ z ∈ support (costDist oa cm), Multiplicative.toAdd z.2 ≤ bound := by
@@ -296,7 +297,7 @@ theorem worstCaseCostBound_iff_support_bound [AddCommMonoid ω] [Preorder ω]
   rfl
 
 /-- `WorstCaseCostBound` is the pathwise writer bound of the instrumented run. -/
-theorem worstCaseCostBound_iff_pathwiseCostAtMost [AddCommMonoid ω] [Preorder ω]
+theorem worstCaseCostBound_iff_pathwiseCostAtMost [AddMonoid ω] [Preorder ω]
     (oa : OracleComp spec α) (cm : spec.Domain → ω) (bound : ω) :
     WorstCaseCostBound oa cm bound ↔
       AddWriterT.PathwiseCostAtMost (instrumentedRun oa cm) bound :=
@@ -304,7 +305,7 @@ theorem worstCaseCostBound_iff_pathwiseCostAtMost [AddCommMonoid ω] [Preorder �
 
 /-- For `query t >>= k`, `costDist` makes the query, then adds `cm t` to the charge
 of the continuation `k u` at the answer `u`. -/
-theorem costDist_query_bind [AddCommMonoid ω]
+theorem costDist_query_bind [AddMonoid ω]
     (t : spec.Domain) (k : spec.Range t → OracleComp spec α) (cm : spec.Domain → ω) :
     costDist ((spec.query t : OracleComp spec (spec.Range t)) >>= k) cm =
       (spec.query t : OracleComp spec (spec.Range t)) >>= fun u =>
@@ -315,7 +316,7 @@ theorem costDist_query_bind [AddCommMonoid ω]
 
 /-- A bound `B` holds for `query t >>= k` exactly when, for every answer `u`, the charge
 `cm t` plus every possible charge of `k u` is at most `B`. -/
-theorem worstCaseCostBound_query_bind_iff [AddCommMonoid ω] [Preorder ω]
+theorem worstCaseCostBound_query_bind_iff [AddMonoid ω] [LE ω]
     (t : spec.Domain) (k : spec.Range t → OracleComp spec α) (cm : spec.Domain → ω) (B : ω) :
     WorstCaseCostBound ((spec.query t : OracleComp spec (spec.Range t)) >>= k) cm B ↔
       ∀ u z, z ∈ support (costDist (k u) cm) →
@@ -330,7 +331,7 @@ theorem worstCaseCostBound_query_bind_iff [AddCommMonoid ω] [Preorder ω]
 
 section ExpectedCost
 
-variable [AddCommMonoid ω] [MeasurableSpace ω]
+variable [AddMonoid ω] [MeasurableSpace ω]
 variable [AnswerMeasure spec]
 
 /-- The expected value of `val` at the total charge of `oa` under `cm`. The answers to the
@@ -378,7 +379,7 @@ end ExpectedCost
 
 section CostBounds
 
-variable [AddCommMonoid ω] [MeasurableSpace ω]
+variable [AddMonoid ω] [MeasurableSpace ω]
 variable [AnswerMeasure spec]
 
 /-- The expected bound: `expectedCost oa cm val ≤ bound`, with the answers drawn from the
@@ -420,7 +421,7 @@ noncomputable abbrev expectedCostNat [AnswerMeasure spec] (oa : OracleComp spec 
 
 section Markov
 
-variable [AddCommMonoid ω] [MeasurableSpace ω]
+variable [AddMonoid ω] [MeasurableSpace ω]
 variable [AnswerMeasure spec]
 
 /-- **Markov's inequality for cost distributions** (multiplication form).

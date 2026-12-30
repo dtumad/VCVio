@@ -212,9 +212,14 @@ example : ¬ WorstCaseCostBound choiceProgram ((fun _ => 1) : choiceSpec.Domain 
 
 /-! ## Budgets as worst-case cost bounds -/
 
+-- Reading an existing path needs no algebraic laws on the charge.
+example {I R ω : Type} [Add ω] [Zero ω] [LE ω] (M : MeasuredProgram I R ω) (b : ω) :
+    M.CostAtMost b ↔ ∀ v, WorstCaseCostBound (M.program v) M.cost b :=
+  M.costAtMost_iff_worstCaseCostBound b
+
 /-- A worst-case cost bound on every view gives the all-path budget. The one instruction costs
 its weight, whatever its response. -/
-example {ω : Type} [AddCommMonoid ω] [Preorder ω] (weight : ω) :
+example {ω : Type} [AddMonoid ω] [Preorder ω] (weight : ω) :
     (weightedInstruction weight).CostAtMost weight :=
   ((weightedInstruction weight).costAtMost_iff_worstCaseCostBound weight).mpr fun _ =>
     worstCaseCostBound_query () (fun _ => weight)

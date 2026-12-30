@@ -75,6 +75,26 @@ example : (simulateQ (allFalse.withAddCost fun t => Additive.ofMul (FreeMonoid.o
   rw [runAdd_withAddCost_eq_runLog]
   simp [twoQueries, allFalse]
 
+-- Require the price to be exactly one word. It matches the all-false run but rules out
+-- the other path, where the second request repeats the first.
+example :
+    letI : LE (Additive (FreeMonoid Bool)) := ⟨Eq⟩
+    ¬ WorstCaseCostBound twoQueries (fun t => Additive.ofMul (FreeMonoid.of t))
+      (Additive.ofMul (FreeMonoid.of true * FreeMonoid.of false)) := by
+  let _ : LE (Additive (FreeMonoid Bool)) := ⟨Eq⟩
+  intro h
+  have cost := worstCaseCostBound_runAdd_withAddCost_le h allTrue
+  rw [runAdd_withAddCost_eq_runLog] at cost
+  change _ = _ at cost
+  simp [twoQueries, allTrue, FreeMonoid.of_injective.eq_iff] at cost
+
+-- Progress makes the prefix and completed bounds equivalent for any canonical preorder.
+example {ω : Type} [AddMonoid ω] [Preorder ω] [CanonicallyOrderedAdd ω]
+    (price : Bool → ω) (b : ω) :
+    twoQueries.IsChargeBound price b ↔ WorstCaseCostBound twoQueries price b :=
+  ⟨worstCaseCostBound_of_isChargeBound, fun h =>
+    h.toIsChargeBound (PFunctor.FreeM.programProgress_of_nonempty twoQueries)⟩
+
 -- Logging and answering gives the run paired with its log, and logging adds no query.
 example : evalWithAnswerFn allFalse twoQueries.withQueryLog =
     (false, [⟨true, false⟩, ⟨false, false⟩]) := by

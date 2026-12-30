@@ -36,6 +36,9 @@ A zero charge allows calls. For a restriction on requests use `p.CallsIn` or
   `worstCaseCostBound_of_isChargeBound`. In the reverse direction
   `WorstCaseCostBound.toIsChargeBound` needs progress and the ordered-cost assumptions.
 * To inspect costs of successful runs use `QueryImpl.withAddCost` or `costDist`.
+  An additive monoid suffices to record charges in order. For example, assign each query
+  a letter in a free monoid to retain the sequence of requests. `WorstCaseCostBound` and
+  `worstCaseCostBound_iff_support_bound` need only a comparison on that monoid.
   For a direct-style `HasQuery.Program` and a chosen implementation use `QueryCost`
   or `ExpectedQueryCost[ … ]`. A failed step produces no writer result.
   `expectedSimulatedQueryCount` charges the request before sampling the answer, including
@@ -194,21 +197,23 @@ queries in a `QueryCount ι` keep the index in the response universe. See the
 | `ToMathlib/Control/WriterT.lean` | Pathwise and output-indexed cost predicates for `AddWriterT` |
 | `ToMathlib/Probability/TailSums.lean` | Tail-sum integration for measurable Nat observables under arbitrary measures |
 
-## Stateless weighted query substitution
+## Weighted query substitution
 
-`WorstCaseCostBound.simulateQ` transfers a source cost bound through the actual query programs
-supplied by a `QueryImpl source (OracleComp target)`. The theorem does not thread additional
-handler-local `StateT` state between calls; the target oracle may be interpreted in a stateful
-runtime separately. Stateful query-count bounds are available in `QueryBound/Simulation.lean`, and
-`isChargeBound_run_simulateQ` (`QueryBound/Weighted.lean`) transfers a weighted charge bound through
-a stateful handler. That budget also charges a query with no possible answer, which completes no
-path, so `WorstCaseCostBound` alone cannot supply it. Every completed run of each handler must fit
-that source query's charge, including all repeated target queries. The cost type may be a coordinate
-vector or any ordered additive commutative monoid; no probability interpretation is required. Signed
-weights may cancel, and idempotent or saturating addition may collapse repeated charges. A
-nonnegative, canonically ordered monoid therefore need not count operations; ordinary pointwise
-natural-number addition supplies counting arithmetic, with the observed coordinates and charge table
-still part of the accounting boundary.
+`WorstCaseCostBound.simulateQ` transfers a completed-path bound through the query programs
+of a `QueryImpl source (OracleComp target)`. Every completed run of the handler must fit the
+source query's charge, including repeated target queries. The charges can record query order.
+Addition must preserve the preorder on both sides. `WorstCaseCostBound.simulateQ_run` allows
+the handler to thread `StateT` state between calls and requires the same bound from every state.
+It uses PolyFun's amortized transfer with commutative charges.
+
+For a stateful **prefix** bound, use `isChargeBound_run_simulateQ` in `QueryBound/Weighted.lean`.
+It supports ordered sums and also charges a query with no possible answer. Such a query
+completes no path, so `WorstCaseCostBound` alone cannot supply a prefix bound.
+See `QueryBound/Simulation.lean` for stateful query counts.
+
+None of these bounds needs a probability interpretation. Signed weights can cancel, and
+idempotent or saturating addition can collapse repeated charges. To count operations, use
+pointwise natural-number addition and specify which queries contribute to each coordinate.
 
 `mem_support_costDist_simulateQ` retains the returned value in its source support witness and
 bounds the target charge by the source charge. It supplies a support refinement, not equality of
@@ -472,8 +477,9 @@ The intended reading is:
 ### 3. Completed paths and recording costs
 
 `CostModel.lean` uses the same charge function for `WorstCaseCostBound`, `costDist`
-and `expectedCost`. The first quantifies over completed paths. The other two evaluate
-the program with a writer. For unit cost pass `fun _ => (1 : ℕ)`.
+and `expectedCost`. `WorstCaseCostBound` compares each completed path's charge with the
+budget. It only needs addition, zero and a comparison. Writer instrumentation uses an
+additive monoid and preserves request order. For unit cost pass `fun _ => (1 : ℕ)`.
 
 #### Named measured programs
 

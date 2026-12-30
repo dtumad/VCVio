@@ -90,6 +90,15 @@ theorem program_bound : WorstCaseCostBound program sourceCost bound := by
 example : WorstCaseCostBound (simulateQ route program) targetCost bound :=
   program_bound.simulateQ route route_bound
 
+-- The charges for each pair stay adjacent, in source order.
+example {ω : Type} [AddMonoid ω] [Preorder ω] [AddLeftMono ω] [AddRightMono ω]
+    (price : Bool → ω) (budget : ω)
+    (h : WorstCaseCostBound program (fun b => price b + price b) budget) :
+    WorstCaseCostBound (simulateQ route program) price budget := by
+  refine h.simulateQ route fun b => ?_
+  have hb := worstCaseCostBound_query (spec := signature) b price
+  exact hb.bind fun _ => hb
+
 /-- Cost instrumentation preserves the actual routed computation's returned values. -/
 example : Prod.fst <$> costDist (simulateQ route program) targetCost = simulateQ route program :=
   fst_map_costDist _ _

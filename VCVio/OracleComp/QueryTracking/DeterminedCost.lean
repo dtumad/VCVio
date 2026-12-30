@@ -31,7 +31,7 @@ open OracleComp OracleSpec
 
 namespace OracleComp
 
-universe u
+universe u uι
 
 /-- Charging each query as it occurs gives the same result and charge as evaluating with
 the same answers and summing prices in log order. This holds for arbitrary answer types. -/
@@ -43,7 +43,7 @@ theorem runAdd_withAddCost_eq_runLog {ι α ω : Type u} {spec : OracleSpec.{u, 
     PFunctor.FreeM.output_ofHandler, PFunctor.FreeM.Path.charge_eq_traceList_charge]
   rfl
 
-variable {ι ω A : Type} {spec : OracleSpec ι} [AddCommMonoid ω]
+variable {ι : Type uι} {ω A : Type u} {spec : OracleSpec.{uι, u} ι} [AddMonoid ω]
 
 /-- A deterministic handler's execution, with its recorded cost, is one path of the instrumented
 computation: the path `PFunctor.FreeM.Path.ofHandler` picks. -/
@@ -54,7 +54,7 @@ theorem run_withAddCost_mem_support_costDist (answer : QueryImpl spec Id)
   exact ⟨_, rfl⟩
 
 /-- A worst-case cost bound bounds the cost recorded by any deterministic handler. -/
-theorem worstCaseCostBound_runAdd_withAddCost_le [Preorder ω] {oa : OracleComp spec A}
+theorem worstCaseCostBound_runAdd_withAddCost_le [LE ω] {oa : OracleComp spec A}
     {cm : spec.Domain → ω} {B : ω} (h : WorstCaseCostBound oa cm B)
     (answer : QueryImpl spec Id) :
     (simulateQ (answer.withAddCost cm) oa).runAdd.2 ≤ B :=
@@ -77,7 +77,7 @@ theorem support_costDist_of_forall_eq_answer (answer : QueryImpl spec Id)
 
 /-- If every response equals the handler's answer, a worst-case cost bound is exactly a bound on
 the cost of the handler's execution. -/
-theorem worstCaseCostBound_iff_of_forall_eq_answer [Preorder ω] (answer : QueryImpl spec Id)
+theorem worstCaseCostBound_iff_of_forall_eq_answer [LE ω] (answer : QueryImpl spec Id)
     (hanswer : ∀ t (u : spec.Range t), u = answer t) (oa : OracleComp spec A)
     (cm : spec.Domain → ω) (B : ω) :
     WorstCaseCostBound oa cm B ↔
